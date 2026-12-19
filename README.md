@@ -221,14 +221,20 @@ You might also change/add these options in `data/config.yml`:
 - `jwt_secret`: A string value.
 - `mcp_secret`: A strong, private token required for every `/mcp` request as `Authorization: Bearer <mcp_secret>`. Newly generated configurations include a random token; set one in existing configurations. If empty, MCP is unavailable. Use HTTPS when accessing it over a network.
 - `disable_mcp`: A bool value. Whether to disable `/mcp`.
-- `trusted_ips`: A list of strings. Access from these IPs can have PIN unlock.
-- `pin`: A string value. Must be 6 digits.
+- `trusted_proxies`: A list of strings (default: `[]`). IPs or CIDRs of trusted reverse proxies allowed to pass client IP addresses via `X-Forwarded-For`. Leave empty for direct access (forwarding headers are ignored, and `/api/unlock` rejects requests carrying `X-Forwarded-For`, `X-Real-IP`, or `Forwarded`). Wildcard CIDRs (`0.0.0.0/0`, `::/0`), unspecified addresses (`0.0.0.0`, `::`), and IPv4-mapped IPv6 CIDRs are rejected at startup. Only put actual reverse proxies here, not client subnets.
+- `trusted_ips`: A list of strings. IPs or CIDRs allowed to use PIN unlock (`/api/unlock`). Checked against the TCP peer address when `trusted_proxies` is empty, or the right-most untrusted address in `X-Forwarded-For` when requests arrive through a listed `trusted_proxies` entry. Keep this restricted to trusted LAN/loopback addresses.
+- `pin`: A string value. Must be 6 digits. Leave empty (`""`) to disable PIN unlock (recommended if the service is reachable from the internet). Avoid default or weak PINs. Failed attempts are rate-limited per IP (5 attempts, 10-minute lock) and globally (20 failures in 10 minutes trigger a 2-minute cooldown, HTTP `429`).
 - `mtu`: A int value.
 - `udp_range_start`: A int value.
 - `udp_range_end`: A int value.
 - `ice_servers`: A list of strings.
 
 Arg value and enviroment value will override the `config.yml` values.
+
+> **Reverse proxy notes for PIN unlock:**
+> - Only `X-Forwarded-For` is read (`X-Real-IP` alone is rejected). Your proxy must send valid IP entries in `X-Forwarded-For` without brackets or ports (e.g., for a single Nginx hop: `proxy_set_header X-Forwarded-For $remote_addr;`). Missing or malformed headers return `403` rather than falling back to the proxy's own IP.
+> - If `127.0.0.1` is listed in `trusted_proxies`, direct requests to `http://127.0.0.1:<port>` without `X-Forwarded-For` will also be rejected by `/api/unlock` (use password/passkey login instead).
+> - In Docker deployments, list the reverse proxy container's exact IP on a dedicated network rather than trusting an entire bridge subnet in both `trusted_proxies` and `trusted_ips`.
 
 #### Android Pairing
 

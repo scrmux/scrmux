@@ -221,8 +221,9 @@ services:
 - `jwt_secret`：字符串类型。
 - `mcp_secret`：高强度的私密令牌，所有 `/mcp` 请求都必须通过 `Authorization: Bearer <mcp_secret>` 携带该令牌。新生成的配置会自动包含一个随机令牌；现有配置请手动设置。如果为空，MCP 将不可用。通过网络访问时请使用 HTTPS。
 - `disable_mcp`：布尔类型。是否禁用 `/mcp`。
-- `trusted_ips`：字符串列表。来自这些 IP 的访问可以使用 PIN 解锁。
-- `pin`：字符串类型。必须为 6 位数字。
+- `trusted_proxies`：字符串列表（默认 `[]`）。允许通过 `X-Forwarded-For` 传递客户端真实 IP 的可信反向代理 IP/CIDR。直连部署请保持为空（此时忽略转发头，且 `/api/unlock` 会拒绝携带 `X-Forwarded-For`、`X-Real-IP`、`Forwarded` 的请求）。启动时会拒绝 `0.0.0.0/0`、`::/0`、`0.0.0.0`、`::` 及 IPv4-mapped IPv6 CIDR。这里只填反向代理地址，不要填客户端网段。
+- `trusted_ips`：字符串列表。允许使用 PIN 解锁（`/api/unlock`）的客户端 IP/CIDR。`trusted_proxies` 为空时按 TCP 对端地址匹配；请求来自 `trusted_proxies` 时，取 `X-Forwarded-For` 中从右向左首个非可信代理 IP 匹配。请仅保留受信任的回环或局域网地址。
+- `pin`：6 位数字字符串。留空（`""`）即关闭 PIN 解锁（服务暴露到公网时建议关闭）。请勿使用默认或弱 PIN。失败次数同时按单 IP（5 次锁定 10 分钟）和全局（10 分钟内 20 次失败触发 2 分钟冷却，返回 HTTP `429`）限流。
 - `mtu`：整数类型。
 - `udp_range_start`：整数类型。
 - `udp_range_end`：整数类型。

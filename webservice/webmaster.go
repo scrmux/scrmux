@@ -6,6 +6,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -26,6 +27,10 @@ type WebMaster struct {
 
 	pin                  string
 	trustedIPs           []string
+	trustedProxyPrefixes []netip.Prefix
+	globalUnlockFailures []time.Time
+	globalLockUntil      time.Time
+	lastUnlockCleanup    time.Time
 	UnlockAttemptRecords map[string]UnlockAttemptRecord
 	pinMu                sync.RWMutex
 	jwtSecret            []byte
@@ -66,6 +71,9 @@ func New(config WebMasterConfig, staticFS fs.FS) *WebMaster {
 func (wm *WebMaster) setRouter() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	r := gin.Default()
+	if err := wm.configureTrustedProxies(r); err != nil {
+		log.Fatalf("Failed to configure trusted proxies: %v", err)
+	}
 
 	r.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "pong over HTTPS"})

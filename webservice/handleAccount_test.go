@@ -19,6 +19,8 @@ import (
 	"scrmux/auth"
 	"scrmux/consts"
 	db "scrmux/database"
+	"scrmux/nexus"
+	scrmcp "scrmux/webservice/mcp"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/gin-gonic/gin"
@@ -40,6 +42,9 @@ func TestAccountPasskeyAndPasswordFlow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	var assets fs.FS = fstest.MapFS{"static/test": {Data: []byte("test")}}
 	wm := &WebMaster{authService: service, jwtSecret: []byte("test-secret"), staticFS: assets}
+	wm.config.DisableMCP = true
+	wm.Nexus = nexus.NewNexus(1200)
+	wm.MCPManager = scrmcp.NewMCPServer(wm.Nexus)
 	wm.setRouter()
 	token, err := service.Login("admin", "old-password")
 	if err != nil {
