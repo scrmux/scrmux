@@ -51,7 +51,7 @@ func LoadConfig(path string) (WebMasterConfig, error) {
 		DisableMCP:     false,
 		TrustedProxies: []string{},
 		TrustedIPs:     []string{"127.0.0.1", "::1"},
-		PIN:            "000000",
+		PIN:            "",
 		MTU:            1200,
 
 		UDP_RANGE_START: 51200,

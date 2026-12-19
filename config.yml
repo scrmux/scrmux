@@ -11,8 +11,8 @@ trusted_ips:
 - 127.0.0.1
 - ::1
 - 192.168.0.0/24
-# Must be 6 digits
-pin: "000000"
+# Must be 6 digits. Leave empty to disable PIN authentication.
+pin: ""
 mtu: 1200
 
 udp_range_start: 51200
