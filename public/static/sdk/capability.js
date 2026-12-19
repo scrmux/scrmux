@@ -96,23 +96,23 @@ export class Capability {
     }
 
     isProtocolScrcpy() {
-        return (this.caps.protocol & PROTOCOL_SCRCPY) !== 0;
+        return this.caps.protocol === PROTOCOL_SCRCPY;
     }
 
     isProtocolSunshine() {
-        return (this.caps.protocol & PROTOCOL_SUNSHINE) !== 0;
+        return this.caps.protocol === PROTOCOL_SUNSHINE;
     }
 
     isProtocolGamestream() {
-        return (this.caps.protocol & PROTOCOL_GAMESTREAM) !== 0;
+        return this.caps.protocol === PROTOCOL_GAMESTREAM;
     }
 
     isProtocolVnc() {
-        return (this.caps.protocol & PROTOCOL_VNC) !== 0;
+        return this.caps.protocol === PROTOCOL_VNC;
     }
 
     isProtocolOther() {
-        return this.caps.protocol == PROTOCOL_OTHER;
+        return this.caps.protocol === PROTOCOL_OTHER;
     }
 
     checkAbility(ability) {
