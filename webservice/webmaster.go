@@ -142,9 +142,6 @@ func (wm *WebMaster) setRouter() {
 		c.FileFromFS("console.html", http.FS(wm.staticFS))
 	})
 
-	// r.GET("/plugin-store", func(ctx *gin.Context) {
-	// 	ctx.FileFromFS("plugin-store.html", http.FS(wm.staticFS))
-	// })
 	r.GET("/is-demo", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"isDemo": consts.DEMO_MODE})
 	})

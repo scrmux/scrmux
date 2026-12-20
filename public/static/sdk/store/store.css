@@ -1,8 +1,8 @@
-/* /static/sdk/store.css */
+/* /static/sdk/store/store.css */
 
 /* =========================================================================
- * 1. 主商店模态框与顶部导航
- * ========================================================================= */
+- 1. 主商店模态框与顶部导航
+- ========================================================================= */
 
 #scrmux-store-backdrop,
 .scrmux-store-backdrop {
@@ -29,6 +29,7 @@
 .scrmux-store-modal {
     width: min(860px, 100%);
     height: min(640px, 90vh);
+    height: min(640px, 90dvh);
     background: #181a20;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 14px;
@@ -37,6 +38,7 @@
     flex-direction: column;
     overflow: hidden;
     position: relative;
+    box-sizing: border-box;
 }
 
 .scrmux-store-header {
@@ -47,6 +49,7 @@
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     background: #1e2128;
     gap: 12px;
+    flex-shrink: 0;
 }
 
 .scrmux-store-title {
@@ -55,6 +58,7 @@
     gap: 10px;
     font-size: 16px;
     font-weight: 700;
+    min-width: 0;
 }
 
 .scrmux-store-tabs {
@@ -63,6 +67,7 @@
     background: rgba(0, 0, 0, 0.28);
     padding: 4px;
     border-radius: 10px;
+    box-sizing: border-box;
 }
 
 .scrmux-store-tab {
@@ -73,6 +78,7 @@
     border-radius: 7px;
     font-size: 13px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     transition: all 0.15s;
 }
@@ -110,16 +116,20 @@
 
 .scrmux-store-body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     padding: 18px 20px;
     display: flex;
     flex-direction: column;
     gap: 14px;
+    box-sizing: border-box;
 }
 
 /* =========================================================================
- * 2. 工具栏、表单控件与通用按钮
- * ========================================================================= */
+- 2. 工具栏、表单控件与通用按钮
+- ========================================================================= */
 
 .scrmux-store-toolbar {
     display: flex;
@@ -217,8 +227,8 @@
 }
 
 /* =========================================================================
- * 3. 插件网格卡片、徽章与开关
- * ========================================================================= */
+- 3. 插件网格卡片、徽章与开关
+- ========================================================================= */
 
 .scrmux-store-section-title {
     font-size: 13px;
@@ -228,7 +238,7 @@
 
 .scrmux-store-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
     gap: 12px;
 }
 
@@ -241,17 +251,21 @@
     flex-direction: column;
     justify-content: space-between;
     gap: 12px;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .scrmux-store-card-body {
     display: flex;
     flex-direction: column;
+    min-width: 0;
 }
 
 .scrmux-store-card-top {
     display: flex;
     align-items: flex-start;
     gap: 12px;
+    min-width: 0;
 }
 
 .scrmux-store-card-icon {
@@ -283,14 +297,16 @@
 .scrmux-store-card-title-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px 8px;
     flex-wrap: wrap;
+    min-width: 0;
 }
 
 .scrmux-store-card-name {
     font-size: 14px;
     font-weight: 700;
     color: #fff;
+    overflow-wrap: anywhere;
 }
 
 .scrmux-store-badge {
@@ -329,6 +345,7 @@
     color: #cfd3d8;
     line-height: 1.45;
     margin-top: 6px;
+    overflow-wrap: anywhere;
 }
 
 .scrmux-store-card-tags {
@@ -342,6 +359,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
     padding-top: 10px;
     border-top: 1px solid rgba(255, 255, 255, 0.07);
@@ -354,6 +372,8 @@
 .scrmux-store-card-actions {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
 }
 
@@ -402,9 +422,14 @@
     background: #0b192c;
 }
 
+.scrmux-store-switch input:disabled + .scrmux-store-switch-slider {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 /* =========================================================================
- * 4. 详情与权限审查抽屉层
- * ========================================================================= */
+- 4. 详情与权限审查抽屉层
+- ========================================================================= */
 
 .scrmux-store-sheet {
     position: absolute;
@@ -416,6 +441,7 @@
     flex-direction: column;
     justify-content: space-between;
     gap: 16px;
+    box-sizing: border-box;
 }
 
 .scrmux-store-sheet[hidden] {
@@ -425,6 +451,7 @@
 .scrmux-store-sheet-header {
     display: flex;
     flex-direction: column;
+    min-width: 0;
 }
 
 .scrmux-store-sheet-title {
@@ -437,6 +464,7 @@
     font-size: 12.5px;
     color: #9aa0a6;
     margin-top: 4px;
+    overflow-wrap: anywhere;
 }
 
 .scrmux-store-sheet-desc {
@@ -444,6 +472,7 @@
     color: #cfd3d8;
     margin-top: 6px;
     line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 
 .scrmux-store-sheet-url {
@@ -455,11 +484,20 @@
 
 .scrmux-store-sheet-list {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
     gap: 8px;
     margin: 4px 0;
+}
+
+.scrmux-store-sheet-list [data-field="perms"] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 
 .scrmux-store-sheet-section {
@@ -478,12 +516,19 @@
     border-radius: 9px;
     background: #20232b;
     border: 1px solid rgba(255, 255, 255, 0.08);
+    min-width: 0;
+}
+
+.scrmux-store-sheet-item > div:first-child {
+    flex: 1;
+    min-width: 0;
 }
 
 .scrmux-store-sheet-item-title {
     font-weight: 700;
     font-size: 13px;
     color: #e8eaed;
+    overflow-wrap: anywhere;
 }
 
 .scrmux-store-sheet-item-code {
@@ -497,6 +542,7 @@
     color: #bdc1c6;
     margin-top: 3px;
     line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .scrmux-store-sheet-badges {
@@ -510,12 +556,13 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 10px;
 }
 
 /* =========================================================================
- * 5. 开发者调试面板与空状态
- * ========================================================================= */
+- 5. 开发者调试面板与空状态
+- ========================================================================= */
 
 .scrmux-store-dev-box {
     background: #20232b;
@@ -547,8 +594,8 @@
 }
 
 /* =========================================================================
- * 6. 插件独立配置弹窗（Settings Dialog）
- * ========================================================================= */
+- 6. 插件独立配置弹窗（Settings Dialog）
+- ========================================================================= */
 
 .scrmux-store-settings-dialog {
     width: min(440px, 92vw);
@@ -600,7 +647,10 @@
 .scrmux-store-settings-body {
     padding: 6px 20px 14px;
     max-height: 60vh;
+    max-height: 60dvh;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
 }
@@ -694,4 +744,185 @@
     line-height: 1.45;
     font-family: inherit;
     resize: vertical;
+}
+
+/* =========================================================================
+- 7. 移动端响应式布局（保留皮肤视觉，仅优化空间与换行）
+- ========================================================================= */
+
+@media (max-width: 640px) {
+    #scrmux-store-backdrop,
+    .scrmux-store-backdrop {
+        padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    }
+
+    .scrmux-store-modal {
+        width: 100%;
+        height: 92vh;
+        height: 92dvh;
+    }
+
+    /* 顶栏两行化：第一行标题 + 关闭按钮，第二行 Tab 均分整行 */
+    .scrmux-store-header {
+        flex-wrap: wrap;
+        padding: 12px 14px;
+        gap: 10px 8px;
+    }
+
+    .scrmux-store-title {
+        display: contents;
+    }
+
+    .scrmux-store-title > span {
+        order: 1;
+        margin-right: auto;
+        white-space: nowrap;
+        font-size: 15px;
+    }
+
+    .scrmux-store-close {
+        order: 2;
+    }
+
+    .scrmux-store-tabs {
+        order: 3;
+        flex: 1 0 100%;
+        width: 100%;
+        gap: 4px;
+    }
+
+    .scrmux-store-tab {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 7px 6px;
+        font-size: 12.5px;
+        text-align: center;
+    }
+
+    .scrmux-store-body {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    /* 发现页筛选栏：3行压成2行（搜索4份+刷新2份 / 平台3份+分类3份） */
+    .scrmux-store-toolbar:has([data-search]) {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .scrmux-store-toolbar:has([data-search]) .scrmux-store-input,
+    .scrmux-store-toolbar:has([data-search]) .scrmux-store-select {
+        min-width: 0;
+        width: 100%;
+        flex: unset;
+    }
+
+    .scrmux-store-toolbar:has([data-search]) [data-search] {
+        grid-column: 1 / 5;
+        grid-row: 1;
+    }
+
+    .scrmux-store-toolbar:has([data-search]) [data-refresh] {
+        grid-column: 5 / 7;
+        grid-row: 1;
+        width: 100%;
+        padding: 0 8px;
+    }
+
+    .scrmux-store-toolbar:has([data-search]) [data-platform] {
+        grid-column: 1 / 4;
+        grid-row: 2;
+    }
+
+    .scrmux-store-toolbar:has([data-search]) [data-category] {
+        grid-column: 4 / 7;
+        grid-row: 2;
+    }
+
+    /* 开发者调试页：URL 输入框与加载按钮保持单行 */
+    .scrmux-store-dev-box {
+        padding: 12px;
+    }
+
+    .scrmux-store-dev-box .scrmux-store-toolbar {
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+
+    .scrmux-store-dev-box .scrmux-store-input {
+        min-width: 0;
+    }
+
+    /* 卡片单列满宽，彻底消除右侧溢出 */
+    .scrmux-store-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .scrmux-store-card {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .scrmux-store-card-top {
+        gap: 10px;
+    }
+
+    .scrmux-store-card-icon {
+        width: 34px;
+        height: 34px;
+    }
+
+    .scrmux-store-card-footer {
+        padding-top: 8px;
+        gap: 6px;
+    }
+
+    .scrmux-store-card-actions {
+        gap: 6px;
+    }
+
+    .scrmux-store-btn {
+        height: 32px;
+        padding: 0 11px;
+    }
+
+    .scrmux-store-btn--icon {
+        width: 32px;
+        padding: 0;
+    }
+
+    /* 详情抽屉与设置弹窗收紧边距 */
+    .scrmux-store-sheet {
+        padding: 14px;
+        gap: 12px;
+    }
+
+    .scrmux-store-sheet-item {
+        gap: 8px;
+        padding: 9px 10px;
+    }
+
+    .scrmux-store-sheet-footer {
+        gap: 8px;
+    }
+
+    .scrmux-store-settings-dialog {
+        width: calc(100vw - 20px);
+        max-width: none;
+    }
+
+    .scrmux-store-settings-header {
+        padding: 12px 14px;
+    }
+
+    .scrmux-store-settings-body {
+        padding: 4px 14px 12px;
+        max-height: 66dvh;
+    }
+
+    .scrmux-store-settings-footer {
+        padding: 10px 14px;
+    }
 }
