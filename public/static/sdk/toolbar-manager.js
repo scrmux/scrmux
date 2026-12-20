@@ -14,6 +14,12 @@ const LEGACY_TOKEN_ALIASES = Object.freeze({
 const DEFAULT_BUTTON_ICON_PATH =
     'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z';
 
+const MINI_ENTER_ICON_PATH =
+    'M7.41 18.59L8.83 20 12 16.83 15.17 20l1.41-1.41L12 14l-4.59 4.59zm9.18-13.18L15.17 4 12 7.17 8.83 4 7.41 5.41 12 10l4.59-4.59z';
+const MINI_EXIT_ICON_PATH =
+    'M12 5.83L15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34l-3.17-3.17-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z';
+
+
 export function isSeparatorToken(token) {
     return typeof token === 'string' && token.startsWith('sep:') && token.length > 4;
 }
@@ -140,6 +146,10 @@ export class ToolbarManager {
         /** @type {Set<Function>} */
         this.subscribers = new Set();
 
+        /** @type {HTMLButtonElement | null} */
+        this.miniBtn = null;
+        this.floating.on('minimizechange', () => this.#syncMiniButton());
+
         /** @type {string | null} 当前打开的文件夹 token */
         this.activeFoldToken = null;
         /** @type {((token: string) => void) | null} 文件夹右上角 '+' 按钮回调 */
@@ -237,6 +247,39 @@ export class ToolbarManager {
         }
     }
 
+    
+    setMinimized(minimized) {
+        this.floating.setMinimized(minimized);
+    }
+
+    toggleMinimized() {
+        return this.floating.toggleMinimized();
+    }
+
+    #createMiniButton() {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.tabIndex = -1;
+        btn.className = 'scrmux-tb-btn scrmux-tb-mini-btn';
+        btn.dataset.toolbarRole = 'mini-toggle';
+        btn.addEventListener('click', () => this.toggleMinimized());
+        return btn;
+    }
+
+    #syncMiniButton() {
+        if (!this.miniBtn) return;
+        const isMini = Boolean(this.floating.state.minimized);
+        const label = isMini
+            ? resolveTitle({ titleKey: 'toolbar_expand', title: 'Expand Toolbar' }, 'Expand Toolbar')
+            : resolveTitle({ titleKey: 'toolbar_minimize', title: 'Mini Mode' }, 'Mini Mode');
+
+        this.miniBtn.title = label;
+        this.miniBtn.setAttribute('aria-label', label);
+        this.miniBtn.setAttribute('aria-pressed', String(isMini));
+        this.miniBtn.replaceChildren(createSvgIcon(isMini ? MINI_EXIT_ICON_PATH : MINI_ENTER_ICON_PATH));
+    }
+
+
     #notifySubscribers() {
         if (this.subscribers.size === 0) return;
         const snapshot = this.getToolbarLayout();
@@ -261,7 +304,9 @@ export class ToolbarManager {
         this.itemsEl.className = 'scrmux-tb-items';
         this.container.replaceChildren(this.itemsEl);
 
+        this.miniBtn = this.#createMiniButton();
         this.floating.attach(this.container, this.itemsEl);
+        this.#syncMiniButton();
         this.render();
     }
 
@@ -554,6 +599,9 @@ export class ToolbarManager {
 
         const tokens = this.layoutTokens;
         const fragment = document.createDocumentFragment();
+        if (this.miniBtn) {
+            fragment.appendChild(this.miniBtn);
+        }
         this.foldGroups.clear();
         this.foldStateObserver?.disconnect();
 
