@@ -234,6 +234,32 @@ export class ToolbarFloatingController {
         for (const evt of ['pointerdown', 'wheel', 'touchstart']) {
             this.container.addEventListener(evt, (e) => e.stopPropagation(), { signal });
         }
+
+        // 阻止点击按钮时把焦点移到工具栏上（不影响 click 和 pointer 拖拽）
+        this.container.addEventListener(
+            'mousedown',
+            (e) => {
+                if (
+                    e.target instanceof Element &&
+                    e.target.closest('input, textarea, select, [contenteditable="true"]')
+                ) {
+                    return;
+                }
+                e.preventDefault();
+            },
+            { signal }
+        );
+
+        // 兜底：防止触屏点击或脚本调用把焦点留在按钮上，导致后续 Enter / Space 误触
+        this.container.addEventListener(
+            'focusin',
+            (e) => {
+                if (e.target instanceof HTMLButtonElement) {
+                    e.target.blur();
+                }
+            },
+            { signal }
+        );
     }
 
     #bindDragAndSnap(signal) {

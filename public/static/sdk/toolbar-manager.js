@@ -353,6 +353,7 @@ export class ToolbarManager {
 
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.tabIndex = -1;
         btn.id = rawId;
         btn.className = options.className
             ? `scrmux-tb-btn ${options.className}`
@@ -470,6 +471,7 @@ export class ToolbarManager {
                     const isExpanded = this.expandedFolds.has(token);
                     const foldBtn = document.createElement('button');
                     foldBtn.type = 'button';
+                    foldBtn.tabIndex = -1;
                     foldBtn.className = isExpanded
                         ? 'scrmux-tb-btn scrmux-tb-fold-btn is-active'
                         : 'scrmux-tb-btn scrmux-tb-fold-btn';
