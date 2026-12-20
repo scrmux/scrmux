@@ -34,6 +34,7 @@ export class ToolbarFloatingController {
         this.eventListeners = new Map();
 
         this.state = {
+            minimized: false,
             anchor: 'right',          // 'right' | 'left' | 'top' | 'bottom' | null
             orientation: 'vertical',  // 'vertical' | 'horizontal'
             offsetRatio: 0.5,         // 沿贴靠边缘的相对比例 (0 ~ 1)
@@ -64,6 +65,8 @@ export class ToolbarFloatingController {
         this.itemsEl = itemsEl;
         this.container.dataset.anchor = this.state.anchor || 'free';
         this.container.dataset.orientation = this.state.orientation;
+        this.container.dataset.minimized = String(this.state.minimized);
+        this.container.classList.toggle('is-minimized', this.state.minimized);
 
         this.#bindInputIsolation(signal);
         this.#bindDragAndSnap(signal);
@@ -84,6 +87,7 @@ export class ToolbarFloatingController {
     getFloatingState() {
         const rect = this.container?.getBoundingClientRect();
         return {
+            minimized: this.state.minimized,
             anchor: this.state.anchor,
             orientation: this.state.orientation,
             x: this.state.x,
@@ -149,6 +153,23 @@ export class ToolbarFloatingController {
         if ('handleSelector' in options) {
             this.state.handleSelector = options.handleSelector || null;
         }
+    }
+    setMinimized(minimized) {
+        const next = Boolean(minimized);
+        if (this.state.minimized === next) return;
+        this.state.minimized = next;
+        if (this.container) {
+            this.container.dataset.minimized = String(next);
+            this.container.classList.toggle('is-minimized', next);
+        }
+        this.reposition();
+        this.#saveState();
+        this.#emitEvent('minimizechange', this.getFloatingState());
+    }
+
+    toggleMinimized() {
+        this.setMinimized(!this.state.minimized);
+        return this.state.minimized;
     }
 
     addChrome(element, slot = 'before') {
@@ -411,6 +432,9 @@ export class ToolbarFloatingController {
             const raw = this.storage.getItem(this.storageKey);
             if (!raw) return;
             const saved = JSON.parse(raw);
+            if (typeof saved.minimized === 'boolean') {
+                this.state.minimized = saved.minimized;
+            }
             if (['right', 'left', 'top', 'bottom', null].includes(saved.anchor)) {
                 this.state.anchor = saved.anchor;
             }
@@ -437,6 +461,7 @@ export class ToolbarFloatingController {
             this.storage.setItem(
                 this.storageKey,
                 JSON.stringify({
+                    minimized: this.state.minimized,
                     anchor: this.state.anchor,
                     orientation: this.state.orientation,
                     offsetRatio: this.state.offsetRatio,

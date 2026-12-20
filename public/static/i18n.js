@@ -462,6 +462,8 @@ const translations = {
     toolbar_layout_sync_unauthorized: { en: "Unauthorized", cn: "未授权", jp: "未認可" },
     toolbar_layout_sync_failed: { en: "Sync Failed", cn: "同步失败", jp: "同期に失敗しました" },
 
+    toolbar_minimize: { en: "Mini Mode", cn: "迷你模式", jp: "ミニモード" },
+    toolbar_expand: { en: "Expand Toolbar", cn: "展开工具栏", jp: "ツールバーを展開" },
 };
 
 const languageLocales = { en: 'en', zh: 'cn', ja: 'jp' };

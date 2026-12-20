@@ -15,6 +15,11 @@ const FOLD_MORE_ICON_PATH =
 const FOLD_COLLAPSE_ICON_PATH =
     'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z';
 
+const MINI_ENTER_ICON_PATH =
+    'M7.41 18.59L8.83 20 12 16.83 15.17 20l1.41-1.41L12 14l-4.59 4.59zm9.18-13.18L15.17 4 12 7.17 8.83 4 7.41 5.41 12 10l4.59-4.59z';
+const MINI_EXIT_ICON_PATH =
+    'M12 5.83L15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34l-3.17-3.17-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z';
+
 export function isSeparatorToken(token) {
     return typeof token === 'string' && token.startsWith('sep:') && token.length > 4;
 }
@@ -119,6 +124,10 @@ export class ToolbarManager {
         /** @type {Set<Function>} */
         this.subscribers = new Set();
 
+        /** @type {HTMLButtonElement | null} */
+        this.miniBtn = null;
+        this.floating.on('minimizechange', () => this.#syncMiniButton());
+
         this.renderScheduled = false;
         this.autoButtonSeq = 0;
         this.justExpandedToken = null;
@@ -158,6 +167,37 @@ export class ToolbarManager {
         }
     }
 
+    setMinimized(minimized) {
+        this.floating.setMinimized(minimized);
+    }
+
+    toggleMinimized() {
+        return this.floating.toggleMinimized();
+    }
+
+    #createMiniButton() {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.tabIndex = -1;
+        btn.className = 'scrmux-tb-btn scrmux-tb-mini-btn';
+        btn.dataset.toolbarRole = 'mini-toggle';
+        btn.addEventListener('click', () => this.toggleMinimized());
+        return btn;
+    }
+
+    #syncMiniButton() {
+        if (!this.miniBtn) return;
+        const isMini = Boolean(this.floating.state.minimized);
+        const label = isMini
+            ? resolveTitle({ titleKey: 'toolbar_expand', title: 'Expand Toolbar' }, 'Expand Toolbar')
+            : resolveTitle({ titleKey: 'toolbar_minimize', title: 'Mini Mode' }, 'Mini Mode');
+
+        this.miniBtn.title = label;
+        this.miniBtn.setAttribute('aria-label', label);
+        this.miniBtn.setAttribute('aria-pressed', String(isMini));
+        this.miniBtn.replaceChildren(createSvgIcon(isMini ? MINI_EXIT_ICON_PATH : MINI_ENTER_ICON_PATH));
+    }
+
     #notifySubscribers() {
         if (this.subscribers.size === 0) return;
         const snapshot = this.getToolbarLayout();
@@ -186,7 +226,9 @@ export class ToolbarManager {
         this.itemsEl.className = 'scrmux-tb-items';
         this.container.replaceChildren(this.itemsEl);
 
+        this.miniBtn = this.#createMiniButton();
         this.floating.attach(this.container, this.itemsEl);
+        this.#syncMiniButton();
         this.render();
     }
 
@@ -429,6 +471,9 @@ export class ToolbarManager {
         this.justExpandedToken = null;
 
         const fragment = document.createDocumentFragment();
+        if (this.miniBtn) {
+            fragment.appendChild(this.miniBtn);
+        }
         const activeFoldPairs = [];
         let hasEmittedContent = false;
         let hasTrailingFoldEnd = false;

@@ -141,6 +141,31 @@ body::before {
     flex-direction: row;
 }
 
+/* 横向吸附时自动旋转收拢/展开箭头 90° */
+.toolbar-container[data-orientation="horizontal"] .scrmux-tb-mini-btn svg {
+    transform: rotate(90deg);
+}
+
+/* 迷你模式：收缩为单颗半透明圆钮，悬停或拖拽时恢复完全可见 */
+.toolbar-container.is-minimized {
+    padding: 4px;
+    border-radius: 999px;
+    opacity: 0.5;
+    transition: opacity 0.18s ease;
+}
+
+.toolbar-container.is-minimized:hover,
+.toolbar-container.is-minimized.is-dragging {
+    opacity: 1;
+}
+
+/* 隐藏其余按钮、分隔线及非背景装饰层（保留 backdrop 以维持主题质感） */
+.toolbar-container.is-minimized .scrmux-tb-items > :not(.scrmux-tb-mini-btn),
+.toolbar-container.is-minimized > [data-tb-chrome-slot="before"],
+.toolbar-container.is-minimized > [data-tb-chrome-slot="after"] {
+    display: none !important;
+}
+
 /* 按钮列表容器（toolbarManager.render 仅重建此层，不触碰外部 chrome 装饰） */
 .scrmux-tb-items {
     position: relative;
