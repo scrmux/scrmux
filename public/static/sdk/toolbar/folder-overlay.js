@@ -1,277 +1,64 @@
 // /static/sdk/toolbar/folder-overlay.js
-
 const STYLE_ELEMENT_ID = 'scrmux-tb-folder-style';
+const FOLDER_CSS_URL = new URL('./folder.css', import.meta.url).href;
+
+const STORAGE_FOLDER_LAYOUTS_KEY = 'scrmux:toolbar:folder-layouts';
 const STORAGE_FOLDER_NAMES_KEY = 'scrmux:toolbar:folder-names';
-const PAGE_SIZE = 12; // 3 x 4 网格
+const PAGE_SIZE = 9; // 3 x 3 紧凑网格（超出自动分页）
+const VIEWPORT_MARGIN = 12;
+const ANCHOR_GAP = 10;
 
-const DEFAULT_FOLDER_CSS = `
-.scrmux-tb-folder-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 950;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 24px 16px;
-    background: rgba(10, 12, 18, 0.48);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    opacity: 0;
-    transition: opacity 0.18s ease;
-    box-sizing: border-box;
-    user-select: none;
-    -webkit-user-select: none;
-}
-.scrmux-tb-folder-backdrop.is-open {
-    opacity: 1;
-}
-.scrmux-tb-folder-backdrop[hidden] {
-    display: none;
-}
+const SWIPE_START_THRESHOLD = 6;   // 拖动超过 6px 进入翻页态
+const SWIPE_DISTANCE_RATIO = 0.25; // 慢拖超过 25% 宽度即可翻页
+const SWIPE_FLICK_VELOCITY = 0.35; // 快速轻拂速度阈值 (px/ms)
+const EDGE_RUBBER_DAMPING = 0.28;  // 首尾页继续拖拽的阻尼系数
+const WHEEL_COOLDOWN_MS = 260;
 
-.scrmux-tb-folder-shell {
-    width: min(340px, calc(100vw - 32px));
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    transform: scale(0.94);
-    transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
-}
-.scrmux-tb-folder-backdrop.is-open .scrmux-tb-folder-shell {
-    transform: scale(1);
+export const FOLDER_GRID_PRESETS = Object.freeze([
+    { key: '3x3', cols: 3, rows: 3, label: '3×3' },
+    { key: '2x2', cols: 2, rows: 2, label: '2×2' },
+    { key: '4x1', cols: 4, rows: 1, label: '4×1 (横)' },
+    { key: '1x4', cols: 1, rows: 4, label: '1×4 (竖)' },
+    { key: '3x2', cols: 3, rows: 2, label: '3×2' },
+    { key: '3x4', cols: 3, rows: 4, label: '3×4' },
+    { key: '4x3', cols: 4, rows: 3, label: '4×3' },
+    { key: '4x4', cols: 4, rows: 4, label: '4×4' },
+]);
+const DEFAULT_GRID = Object.freeze({ cols: 3, rows: 3 });
+function normalizeGrid(raw) {
+    const cols = Math.max(1, Math.min(4, Math.round(Number(raw?.cols) || DEFAULT_GRID.cols)));
+    const rows = Math.max(1, Math.min(6, Math.round(Number(raw?.rows) || DEFAULT_GRID.rows)));
+    return { cols, rows };
 }
 
-.scrmux-tb-folder-header {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    min-height: 36px;
-}
+const GEAR_ICON_PATH =
+    'M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.04 7.04 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z';
 
-.scrmux-tb-folder-title {
-    margin: 0;
-    padding: 4px 12px;
-    border-radius: 10px;
-    color: #ffffff;
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: 0.3px;
-    text-align: center;
-    cursor: text;
-    max-width: calc(100% - 80px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-}
-.scrmux-tb-folder-title:hover {
-    background: rgba(255, 255, 255, 0.1);
-}
+function createGearIcon() {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
 
-.scrmux-tb-folder-title-input {
-    width: min(220px, calc(100% - 80px));
-    padding: 4px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
-    font-size: 20px;
-    font-weight: 600;
-    text-align: center;
-    outline: none;
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', GEAR_ICON_PATH);
+    svg.appendChild(path);
+    return svg;
 }
-
-.scrmux-tb-folder-add-btn {
-    position: absolute;
-    right: 4px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.65);
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
-    font-size: 18px;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    padding: 0;
-    transition: background 0.15s, transform 0.15s;
-}
-.scrmux-tb-folder-add-btn:hover {
-    background: rgba(255, 255, 255, 0.24);
-}
-.scrmux-tb-folder-add-btn[hidden] {
-    display: none;
-}
-
-.scrmux-tb-folder-card {
-    width: 100%;
-    padding: 18px 10px 14px;
-    border-radius: 28px;
-    background: var(--scrmux-tb-folder-bg, rgba(32, 35, 44, 0.72));
-    border: 1px solid var(--scrmux-tb-border, rgba(255, 255, 255, 0.14));
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
-    box-sizing: border-box;
-    overflow: hidden;
-}
-
-.scrmux-tb-folder-pages {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-behavior: smooth;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-}
-.scrmux-tb-folder-pages::-webkit-scrollbar {
-    display: none;
-}
-
-.scrmux-tb-folder-page {
-    flex: 0 0 100%;
-    width: 100%;
-    scroll-snap-align: center;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 16px;
-    column-gap: 8px;
-    padding: 4px 6px;
-    box-sizing: border-box;
-}
-
-.scrmux-tb-folder-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-}
-
-.scrmux-tb-folder-cell > .scrmux-tb-btn {
-    width: 54px;
-    height: 54px;
-    border-radius: 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-.scrmux-tb-folder-cell > .scrmux-tb-btn svg,
-.scrmux-tb-folder-cell > .scrmux-tb-btn img {
-    width: 24px !important;
-    height: 24px !important;
-}
-
-.scrmux-tb-folder-label {
-    width: 100%;
-    font-size: 11px;
-    line-height: 1.25;
-    color: rgba(255, 255, 255, 0.92);
-    text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    padding: 0 2px;
-    box-sizing: border-box;
-}
-
-.scrmux-tb-folder-dots {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 12px;
-}
-.scrmux-tb-folder-dots[hidden] {
-    display: none;
-}
-
-.scrmux-tb-folder-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    border: none;
-    padding: 0;
-    background: rgba(255, 255, 255, 0.35);
-    cursor: pointer;
-    transition: background 0.15s, transform 0.15s;
-}
-.scrmux-tb-folder-dot.is-active {
-    background: #ffffff;
-    transform: scale(1.2);
-}
-
-/* 工具栏本体上的 2x2 文件夹缩略按钮与活跃角标 */
-.scrmux-tb-fold-btn {
-    position: relative;
-}
-.scrmux-tb-fold-preview {
-    width: 20px;
-    height: 20px;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    grid-template-rows: repeat(2, 1fr);
-    gap: 2px;
-    align-items: center;
-    justify-items: center;
-    pointer-events: none;
-}
-.scrmux-tb-fold-preview-slot {
-    width: 8px;
-    height: 8px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0.9;
-}
-.scrmux-tb-fold-preview-slot svg,
-.scrmux-tb-fold-preview-slot img {
-    width: 8px !important;
-    height: 8px !important;
-    display: block;
-    object-fit: contain;
-}
-.scrmux-tb-folder-badge {
-    position: absolute;
-    top: -3px;
-    right: -3px;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 4px;
-    border-radius: 999px;
-    background: #ef4444;
-    color: #ffffff;
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 15px;
-    text-align: center;
-    box-sizing: border-box;
-    pointer-events: none;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-}
-`;
 
 function ensureDefaultStyles() {
     if (typeof document === 'undefined') return;
     if (document.getElementById(STYLE_ELEMENT_ID)) return;
-    const style = document.createElement('style');
-    style.id = STYLE_ELEMENT_ID;
-    style.textContent = DEFAULT_FOLDER_CSS;
-    document.head.appendChild(style);
+    const link = document.createElement('link');
+    link.id = STYLE_ELEMENT_ID;
+    link.rel = 'stylesheet';
+    link.href = FOLDER_CSS_URL;
+    document.head.appendChild(link);
 }
 
 /**
- * 居中展开式文件夹弹窗（Android / One UI 风格，支持 3×4 分页网格、标题就地编辑与点击即关）
+ * 贴靠按钮旁弹出的小文件夹 Popover（支持鼠标/触屏 1:1 跟手滑动翻页、齿轮配置入口与自动贴边避让）
  */
 export class ToolbarFolderOverlay {
     /**
@@ -285,23 +72,34 @@ export class ToolbarFolderOverlay {
         this.storage = options.storage !== undefined
             ? options.storage
             : (typeof localStorage !== 'undefined' ? localStorage : null);
+        this.layoutsStorageKey = options.layoutsStorageKey ?? STORAGE_FOLDER_LAYOUTS_KEY;
         this.namesStorageKey = options.namesStorageKey ?? STORAGE_FOLDER_NAMES_KEY;
         this.pageSize = options.pageSize ?? PAGE_SIZE;
 
         /** @type {Record<string, string>} */
         this.folderNames = this.#loadNames();
+        /** @type {Record<string, { cols: number, rows: number }>} */
+        this.folderLayouts = this.#loadLayouts();
 
         this.activeToken = null;
         this.currentPage = 0;
         this.totalPages = 1;
+        /** @type {HTMLElement | null} */
+        this.anchorEl = null;
+        /** @type {'right' | 'left' | 'top' | 'bottom' | null} */
+        this.toolbarAnchor = 'right';
+
         this.onCloseCallback = null;
         this.onAddCallback = null;
 
         /** @type {HTMLElement | null} */
-        this.backdrop = null;
+        this.popover = null;
         this.refs = {};
         /** @type {AbortController | null} */
-        this.keyAbort = null;
+        this.openAbort = null;
+
+        // 初始化时立即注入样式，确保工具栏上的 2x2 缩略图标首帧排版正确
+        ensureDefaultStyles();
     }
 
     /**
@@ -327,9 +125,61 @@ export class ToolbarFolderOverlay {
         }
         this.#saveNames();
     }
+    getFolderLayout(token) {
+        return normalizeGrid(this.folderLayouts[token]);
+    }
+
+    setFolderLayout(token, layout) {
+        const normalized = normalizeGrid(layout);
+        this.folderLayouts[token] = normalized;
+        this.#saveLayouts();
+    }
+
+    exportFolderMeta() {
+        return {
+            names: { ...this.folderNames },
+            layouts: { ...this.folderLayouts },
+        };
+    }
+
+    importFolderMeta(meta) {
+        if (!meta || typeof meta !== 'object') return;
+        if (meta.names && typeof meta.names === 'object') {
+            this.folderNames = { ...meta.names };
+            this.#saveNames();
+        }
+        if (meta.layouts && typeof meta.layouts === 'object') {
+            const next = {};
+            for (const [k, v] of Object.entries(meta.layouts)) {
+                next[k] = normalizeGrid(v);
+            }
+            this.folderLayouts = next;
+            this.#saveLayouts();
+        }
+    }
+
+    #loadLayouts() {
+        if (!this.storage) return {};
+        try {
+            const raw = this.storage.getItem(this.layoutsStorageKey);
+            const parsed = raw ? JSON.parse(raw) : null;
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
+
+    #saveLayouts() {
+        if (!this.storage) return;
+        try {
+            this.storage.setItem(this.layoutsStorageKey, JSON.stringify(this.folderLayouts));
+        } catch {
+            // ignore
+        }
+    }
 
     isOpen() {
-        return Boolean(this.activeToken && this.backdrop && !this.backdrop.hidden);
+        return Boolean(this.activeToken && this.popover && !this.popover.hidden);
     }
 
     getActiveToken() {
@@ -337,20 +187,24 @@ export class ToolbarFolderOverlay {
     }
 
     /**
-     * 打开文件夹弹窗
+     * 在触发按钮旁打开小文件夹
      * @param {{
      *   token: string,
+     *   anchorEl: HTMLElement | null,
+     *   toolbarAnchor?: 'right' | 'left' | 'top' | 'bottom' | null,
      *   defaultTitle?: string,
      *   items: Array<{ element: HTMLButtonElement, label: string }>,
      *   onAdd?: (() => void) | null,
      *   onClose?: (() => void) | null,
      * }} params
      */
-    open({ token, defaultTitle = 'Folder', items, onAdd = null, onClose = null }) {
+    open({ token, anchorEl = null, toolbarAnchor = 'right', defaultTitle = 'Folder', items, onAdd = null, onClose = null }) {
         ensureDefaultStyles();
         this.#ensureDOM();
 
         this.activeToken = token;
+        this.anchorEl = anchorEl;
+        this.toolbarAnchor = toolbarAnchor;
         this.currentPage = 0;
         this.onAddCallback = typeof onAdd === 'function' ? onAdd : null;
         this.onCloseCallback = typeof onClose === 'function' ? onClose : null;
@@ -362,41 +216,84 @@ export class ToolbarFolderOverlay {
 
         this.updateItems(items);
 
-        if (this.keyAbort) this.keyAbort.abort();
-        this.keyAbort = new AbortController();
+        if (this.openAbort) this.openAbort.abort();
+        this.openAbort = new AbortController();
+        const { signal } = this.openAbort;
+
+        document.addEventListener(
+            'pointerdown',
+            (e) => {
+                if (!this.isOpen()) return;
+                const target = e.target;
+                if (target instanceof Node && this.popover?.contains(target)) return;
+                if (target instanceof Node && this.anchorEl?.contains(target)) return;
+                this.close();
+            },
+            { capture: true, signal }
+        );
+
         document.addEventListener(
             'keydown',
             (e) => {
-                if (e.key === 'Escape' && this.isOpen()) {
+                if (!this.isOpen()) return;
+                if (e.key === 'Escape') {
                     e.preventDefault();
                     e.stopPropagation();
                     this.close();
+                } else if (this.totalPages > 1 && this.refs.titleInput.hidden) {
+                    if (e.key === 'ArrowRight') {
+                        e.preventDefault();
+                        this.#goToPage(this.currentPage + 1, true);
+                    } else if (e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        this.#goToPage(this.currentPage - 1, true);
+                    }
                 }
             },
-            { capture: true, signal: this.keyAbort.signal }
+            { capture: true, signal }
         );
 
-        this.backdrop.hidden = false;
+        window.addEventListener('resize', () => this.reposition(), { signal });
+
+        this.popover.classList.remove('is-open');
+        this.popover.hidden = false;
+        this.#applyTrackTransform(0, false);
+        this.reposition();
+
         requestAnimationFrame(() => {
-            this.backdrop?.classList.add('is-open');
+            this.popover?.classList.add('is-open');
         });
     }
 
     /**
-     * 在弹窗保持打开的情况下刷新网格内容
+     * 在保持打开的情况下刷新网格内容与位置
      * @param {Array<{ element: HTMLButtonElement, label: string }>} items
+     * @param {{ anchorEl?: HTMLElement | null, toolbarAnchor?: 'right' | 'left' | 'top' | 'bottom' | null }} [posOpts]
      */
-    updateItems(items) {
-        if (!this.backdrop) return;
+    updateItems(items, posOpts = {}) {
+        if (!this.popover) return;
+        if ('anchorEl' in posOpts) this.anchorEl = posOpts.anchorEl ?? null;
+        if ('toolbarAnchor' in posOpts) this.toolbarAnchor = posOpts.toolbarAnchor ?? null;
+
         const list = Array.isArray(items) ? items : [];
         if (list.length === 0) {
             this.close();
             return;
         }
 
+        const { cols, rows } = this.activeToken ? this.getFolderLayout(this.activeToken) : DEFAULT_GRID;
+        const pageSize = cols * rows;
+
+        // 根据列数计算最舒服的弹窗宽度（1 列保底 118px 以容纳标题和齿轮按钮）
+        const targetWidth = Math.max(118, cols * 76 + (cols - 1) * 6 + 28);
+        this.popover.style.setProperty('--scrmux-tb-folder-cols', String(cols));
+        this.popover.style.setProperty('--scrmux-tb-folder-width', `${targetWidth}px`);
+        this.popover.dataset.cols = String(cols);
+
         const pagesEl = this.refs.pagesEl;
+        const trackEl = this.refs.trackEl;
         const dotsEl = this.refs.dotsEl;
-        const pageCount = Math.max(1, Math.ceil(list.length / this.pageSize));
+        const pageCount = Math.max(1, Math.ceil(list.length / pageSize));
         this.totalPages = pageCount;
         this.currentPage = Math.min(this.currentPage, pageCount - 1);
 
@@ -404,7 +301,7 @@ export class ToolbarFolderOverlay {
         for (let p = 0; p < pageCount; p++) {
             const page = document.createElement('div');
             page.className = 'scrmux-tb-folder-page';
-            const slice = list.slice(p * this.pageSize, (p + 1) * this.pageSize);
+            const slice = list.slice(p * pageSize, (p + 1) * pageSize);
 
             for (const item of slice) {
                 const cell = document.createElement('div');
@@ -419,7 +316,9 @@ export class ToolbarFolderOverlay {
             }
             pagesFrag.appendChild(page);
         }
-        pagesEl.replaceChildren(pagesFrag);
+        trackEl.replaceChildren(pagesFrag);
+        pagesEl.classList.toggle('is-swipeable', pageCount > 1);
+        this.#applyTrackTransform(0, false);
 
         if (pageCount > 1) {
             const dotsFrag = document.createDocumentFragment();
@@ -428,7 +327,7 @@ export class ToolbarFolderOverlay {
                 dot.type = 'button';
                 dot.className = p === this.currentPage ? 'scrmux-tb-folder-dot is-active' : 'scrmux-tb-folder-dot';
                 dot.setAttribute('aria-label', `Page ${p + 1}`);
-                dot.addEventListener('click', () => this.#scrollToPage(p));
+                dot.addEventListener('click', () => this.#goToPage(p, true));
                 dotsFrag.appendChild(dot);
             }
             dotsEl.replaceChildren(dotsFrag);
@@ -437,25 +336,88 @@ export class ToolbarFolderOverlay {
             dotsEl.replaceChildren();
             dotsEl.hidden = true;
         }
+
+        if (!this.popover.hidden) {
+            this.reposition();
+        }
+    }
+
+    /**
+     * 根据触发按钮坐标与工具栏贴靠方向计算 Popover 位置，并限制在视口内
+     */
+    reposition() {
+        if (!this.popover || this.popover.hidden) return;
+
+        const vw = window.visualViewport?.width || window.innerWidth;
+        const vh = window.visualViewport?.height || window.innerHeight;
+        const popW = this.popover.offsetWidth || 268;
+        const popH = this.popover.offsetHeight || 220;
+
+        let left = (vw - popW) / 2;
+        let top = (vh - popH) / 2;
+        let origin = 'center center';
+
+        if (this.anchorEl && this.anchorEl.isConnected) {
+            const rect = this.anchorEl.getBoundingClientRect();
+            const btnCenterX = rect.left + rect.width / 2;
+            const btnCenterY = rect.top + rect.height / 2;
+
+            let side = 'left';
+            if (this.toolbarAnchor === 'right') side = 'left';
+            else if (this.toolbarAnchor === 'left') side = 'right';
+            else if (this.toolbarAnchor === 'top') side = 'bottom';
+            else if (this.toolbarAnchor === 'bottom') side = 'top';
+            else side = btnCenterX >= vw / 2 ? 'left' : 'right';
+
+            if (side === 'left') {
+                left = rect.left - popW - ANCHOR_GAP;
+                top = btnCenterY - popH / 2;
+                origin = 'right center';
+            } else if (side === 'right') {
+                left = rect.right + ANCHOR_GAP;
+                top = btnCenterY - popH / 2;
+                origin = 'left center';
+            } else if (side === 'bottom') {
+                left = btnCenterX - popW / 2;
+                top = rect.bottom + ANCHOR_GAP;
+                origin = 'center top';
+            } else {
+                left = btnCenterX - popW / 2;
+                top = rect.top - popH - ANCHOR_GAP;
+                origin = 'center bottom';
+            }
+        }
+
+        const clampedLeft = Math.round(
+            Math.max(VIEWPORT_MARGIN, Math.min(vw - popW - VIEWPORT_MARGIN, left))
+        );
+        const clampedTop = Math.round(
+            Math.max(VIEWPORT_MARGIN, Math.min(vh - popH - VIEWPORT_MARGIN, top))
+        );
+
+        this.popover.style.left = `${clampedLeft}px`;
+        this.popover.style.top = `${clampedTop}px`;
+        this.popover.style.transformOrigin = origin;
     }
 
     close() {
-        if (!this.activeToken && (!this.backdrop || this.backdrop.hidden)) return;
+        if (!this.activeToken && (!this.popover || this.popover.hidden)) return;
 
-        if (this.keyAbort) {
-            this.keyAbort.abort();
-            this.keyAbort = null;
+        if (this.openAbort) {
+            this.openAbort.abort();
+            this.openAbort = null;
         }
 
         const cb = this.onCloseCallback;
         this.activeToken = null;
+        this.anchorEl = null;
         this.onCloseCallback = null;
         this.onAddCallback = null;
 
-        if (this.backdrop) {
-            this.backdrop.classList.remove('is-open');
-            this.backdrop.hidden = true;
-            this.refs.pagesEl?.replaceChildren();
+        if (this.popover) {
+            this.popover.classList.remove('is-open');
+            this.popover.hidden = true;
+            this.refs.trackEl?.replaceChildren();
         }
 
         if (typeof cb === 'function') {
@@ -464,30 +426,21 @@ export class ToolbarFolderOverlay {
     }
 
     #ensureDOM() {
-        if (this.backdrop) return;
+        if (this.popover) return;
 
-        const backdrop = document.createElement('div');
-        backdrop.className = 'scrmux-tb-folder-backdrop';
-        backdrop.hidden = true;
+        const popover = document.createElement('div');
+        popover.className = 'scrmux-tb-folder-popover';
+        popover.hidden = true;
 
-        // 拦截交互，避免穿透到远端画面
+        // 阻止面板内交互穿透到底层串流画布
         for (const evt of ['pointerdown', 'touchstart', 'wheel']) {
-            backdrop.addEventListener(evt, (e) => e.stopPropagation());
+            popover.addEventListener(evt, (e) => e.stopPropagation());
         }
-        backdrop.addEventListener('click', (e) => {
-            if (e.target === backdrop) {
-                this.close();
-            }
-        });
 
-        const shell = document.createElement('div');
-        shell.className = 'scrmux-tb-folder-shell';
-
-        // Header：可点击重命名的标题 + 可选 '+' 按钮
         const header = document.createElement('div');
         header.className = 'scrmux-tb-folder-header';
 
-        const titleEl = document.createElement('h2');
+        const titleEl = document.createElement('div');
         titleEl.className = 'scrmux-tb-folder-title';
         titleEl.addEventListener('click', () => this.#startTitleEdit());
 
@@ -509,11 +462,14 @@ export class ToolbarFolderOverlay {
             }
         });
 
+        // 配置按钮（齿轮图标，保留 scrmux-tb-folder-add-btn 以兼容主题样式）
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.className = 'scrmux-tb-folder-add-btn';
-        addBtn.textContent = '+';
+        addBtn.className = 'scrmux-tb-folder-add-btn scrmux-tb-folder-config-btn';
+        addBtn.title = 'Configure';
+        addBtn.setAttribute('aria-label', 'Configure');
         addBtn.hidden = true;
+        addBtn.appendChild(createGearIcon());
         addBtn.addEventListener('click', () => {
             const fn = this.onAddCallback;
             this.close();
@@ -522,14 +478,16 @@ export class ToolbarFolderOverlay {
 
         header.append(titleEl, titleInput, addBtn);
 
-        // Card + 分页容器
-        const card = document.createElement('div');
-        card.className = 'scrmux-tb-folder-card';
-
         const pagesEl = document.createElement('div');
         pagesEl.className = 'scrmux-tb-folder-pages';
 
-        // 点击文件夹内的任意插件按钮后，等其自身 click 执行完即自动关闭文件夹
+        const trackEl = document.createElement('div');
+        trackEl.className = 'scrmux-tb-folder-track';
+        pagesEl.appendChild(trackEl);
+
+        this.#bindSwipeGestures(pagesEl, trackEl);
+
+        // 点完里面的插件按钮自动收起文件夹（拖拽翻页时会被捕获阶段的 suppressNextClick 拦截）
         pagesEl.addEventListener('click', (e) => {
             const target = e.target;
             if (target instanceof Element && target.closest('.scrmux-tb-btn')) {
@@ -537,32 +495,180 @@ export class ToolbarFolderOverlay {
             }
         });
 
-        pagesEl.addEventListener(
-            'scroll',
-            () => {
-                const w = pagesEl.clientWidth;
-                if (w <= 0) return;
-                const nextPage = Math.round(pagesEl.scrollLeft / w);
-                if (nextPage !== this.currentPage && nextPage >= 0 && nextPage < this.totalPages) {
-                    this.currentPage = nextPage;
-                    this.#syncDots();
-                }
-            },
-            { passive: true }
-        );
-
-        card.appendChild(pagesEl);
-
         const dotsEl = document.createElement('div');
         dotsEl.className = 'scrmux-tb-folder-dots';
         dotsEl.hidden = true;
 
-        shell.append(header, card, dotsEl);
-        backdrop.appendChild(shell);
-        document.body.appendChild(backdrop);
+        popover.append(header, pagesEl, dotsEl);
+        document.body.appendChild(popover);
 
-        this.backdrop = backdrop;
-        this.refs = { titleEl, titleInput, addBtn, pagesEl, dotsEl };
+        this.popover = popover;
+        this.refs = { titleEl, titleInput, addBtn, pagesEl, trackEl, dotsEl };
+    }
+
+    /**
+     * 绑定统一的鼠标/触屏 1:1 拖拽翻页 + 滚轮翻页手势
+     * @param {HTMLElement} pagesEl
+     * @param {HTMLElement} trackEl
+     */
+    #bindSwipeGestures(pagesEl, trackEl) {
+        let pointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let lastX = 0;
+        let lastTime = 0;
+        let velocity = 0;
+        let currentDx = 0;
+        let isDragging = false;
+        let suppressNextClick = false;
+        let lastWheelTime = 0;
+
+        // 防止鼠标拖过图片类图标时触发浏览器原生图片拖影
+        pagesEl.addEventListener('dragstart', (e) => e.preventDefault());
+
+        // 拖拽翻页后在捕获阶段吞掉紧随其后的 click，防止松手误触按钮
+        pagesEl.addEventListener(
+            'click',
+            (e) => {
+                if (suppressNextClick) {
+                    suppressNextClick = false;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                }
+            },
+            { capture: true }
+        );
+
+        pagesEl.addEventListener('pointerdown', (e) => {
+            if (this.totalPages <= 1) return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+            pointerId = e.pointerId;
+            startX = e.clientX;
+            startY = e.clientY;
+            lastX = e.clientX;
+            lastTime = performance.now();
+            velocity = 0;
+            currentDx = 0;
+            isDragging = false;
+        });
+
+        pagesEl.addEventListener('pointermove', (e) => {
+            if (e.pointerId !== pointerId) return;
+
+            const rawDx = e.clientX - startX;
+            const rawDy = e.clientY - startY;
+
+            if (!isDragging) {
+                if (Math.hypot(rawDx, rawDy) < SWIPE_START_THRESHOLD) return;
+                // 如果明显是纯纵向滑动，则不抢占
+                if (Math.abs(rawDy) > Math.abs(rawDx) * 1.4) {
+                    pointerId = null;
+                    return;
+                }
+                isDragging = true;
+                pagesEl.classList.add('is-dragging');
+                trackEl.classList.add('is-dragging');
+                pagesEl.setPointerCapture(pointerId);
+            }
+
+            const now = performance.now();
+            const dt = now - lastTime;
+            if (dt > 0) {
+                const instVelocity = (e.clientX - lastX) / dt;
+                velocity = velocity * 0.4 + instVelocity * 0.6;
+            }
+            lastX = e.clientX;
+            lastTime = now;
+
+            // 首尾页继续往外拉时施加阻尼，松手产生回弹感
+            const atStart = this.currentPage === 0 && rawDx > 0;
+            const atEnd = this.currentPage === this.totalPages - 1 && rawDx < 0;
+            currentDx = atStart || atEnd ? rawDx * EDGE_RUBBER_DAMPING : rawDx;
+
+            this.#applyTrackTransform(currentDx, false);
+        });
+
+        const finishSwipe = (e) => {
+            if (e.pointerId !== pointerId) return;
+            if (pagesEl.hasPointerCapture(pointerId)) {
+                pagesEl.releasePointerCapture(pointerId);
+            }
+            pointerId = null;
+
+            if (!isDragging) return;
+            isDragging = false;
+            pagesEl.classList.remove('is-dragging');
+            trackEl.classList.remove('is-dragging');
+
+            suppressNextClick = true;
+            requestAnimationFrame(() => {
+                suppressNextClick = false;
+            });
+
+            const pageWidth = pagesEl.clientWidth || 240;
+            const threshold = pageWidth * SWIPE_DISTANCE_RATIO;
+            let targetPage = this.currentPage;
+
+            if (currentDx < -threshold || (velocity < -SWIPE_FLICK_VELOCITY && currentDx < -12)) {
+                targetPage = this.currentPage + 1;
+            } else if (currentDx > threshold || (velocity > SWIPE_FLICK_VELOCITY && currentDx > 12)) {
+                targetPage = this.currentPage - 1;
+            }
+
+            this.#goToPage(targetPage, true);
+        };
+
+        pagesEl.addEventListener('pointerup', finishSwipe);
+        pagesEl.addEventListener('pointercancel', finishSwipe);
+
+        // 桌面端滚轮/触控板翻页
+        pagesEl.addEventListener(
+            'wheel',
+            (e) => {
+                if (this.totalPages <= 1) return;
+                const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+                if (Math.abs(delta) < 10) return;
+
+                e.preventDefault();
+                const now = performance.now();
+                if (now - lastWheelTime < WHEEL_COOLDOWN_MS) return;
+                lastWheelTime = now;
+
+                this.#goToPage(this.currentPage + (delta > 0 ? 1 : -1), true);
+            },
+            { passive: false }
+        );
+    }
+
+    #goToPage(pageIdx, animate = true) {
+        const clamped = Math.max(0, Math.min(this.totalPages - 1, pageIdx));
+        this.currentPage = clamped;
+        this.#applyTrackTransform(0, animate);
+        this.#syncDots();
+    }
+
+    #applyTrackTransform(dragDx = 0, animate = true) {
+        const trackEl = this.refs.trackEl;
+        if (!trackEl) return;
+
+        if (!animate) {
+            trackEl.classList.add('no-transition');
+        } else {
+            trackEl.classList.remove('no-transition');
+        }
+
+        const basePercent = -this.currentPage * 100;
+        trackEl.style.transform =
+            dragDx === 0
+                ? `translate3d(${basePercent}%, 0, 0)`
+                : `translate3d(calc(${basePercent}% + ${dragDx.toFixed(1)}px), 0, 0)`;
+
+        // 无过渡跳转后强制刷新样式，避免紧接着的动画被合并吞掉
+        if (!animate && !trackEl.classList.contains('is-dragging')) {
+            void trackEl.offsetWidth;
+            trackEl.classList.remove('no-transition');
+        }
     }
 
     #startTitleEdit() {
@@ -583,14 +689,6 @@ export class ToolbarFolderOverlay {
         }
         this.refs.titleInput.hidden = true;
         this.refs.titleEl.hidden = false;
-    }
-
-    #scrollToPage(pageIdx) {
-        const pagesEl = this.refs.pagesEl;
-        if (!pagesEl) return;
-        pagesEl.scrollTo({ left: pageIdx * pagesEl.clientWidth, behavior: 'smooth' });
-        this.currentPage = pageIdx;
-        this.#syncDots();
     }
 
     #syncDots() {

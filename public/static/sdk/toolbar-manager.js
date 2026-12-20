@@ -2,23 +2,17 @@
 import { i18n } from '../i18n.js';
 import { PERMISSIONS, PluginPermissionError, normalizePermissions } from './permissions.js';
 import { ToolbarFloatingController } from './toolbar/floating-controller.js';
+import { ToolbarFolderOverlay } from './toolbar/folder-overlay.js';
 
 const STORAGE_TOOLBAR_LAYOUT_KEY = 'scrmux:toolbar:layout';
 export const SYSTEM_ANCHOR_TOKEN = 'sep:system';
 
+const LEGACY_TOKEN_ALIASES = Object.freeze({
+    'scrmux.host:pluginStoreToggleBtn': 'scrmux.builtin.plugin-store:pluginStoreToggleBtn',
+});
+
 const DEFAULT_BUTTON_ICON_PATH =
     'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z';
-
-// 折叠按钮图标（更多 / 展开收起）
-const FOLD_MORE_ICON_PATH =
-    'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z';
-const FOLD_COLLAPSE_ICON_PATH =
-    'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z';
-
-const MINI_ENTER_ICON_PATH =
-    'M7.41 18.59L8.83 20 12 16.83 15.17 20l1.41-1.41L12 14l-4.59 4.59zm9.18-13.18L15.17 4 12 7.17 8.83 4 7.41 5.41 12 10l4.59-4.59z';
-const MINI_EXIT_ICON_PATH =
-    'M12 5.83L15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34l-3.17-3.17-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z';
 
 export function isSeparatorToken(token) {
     return typeof token === 'string' && token.startsWith('sep:') && token.length > 4;
@@ -83,11 +77,32 @@ function hasUiPermission(manifest, isSystem = false) {
     return granted.has(PERMISSIONS.UI);
 }
 
-function clearFoldItemState(el) {
-    el.classList.remove('scrmux-tb-fold-item', 'scrmux-folded-item', 'is-animating');
-    el.style.removeProperty('--scrmux-tb-fold-idx');
-    el.style.removeProperty('--scrmux-tb-fold-accent');
-    el.style.removeProperty('--fold-idx');
+/**
+ * 为工具栏上的文件夹入口生成 2×2 缩略图标预览
+ * @param {Array<{ element: HTMLButtonElement }>} entries
+ * @returns {HTMLDivElement}
+ */
+function createFolderPreviewNode(entries) {
+    const grid = document.createElement('div');
+    grid.className = 'scrmux-tb-fold-preview';
+
+    const previewItems = entries.slice(0, 4);
+    for (const item of previewItems) {
+        const slot = document.createElement('span');
+        slot.className = 'scrmux-tb-fold-preview-slot';
+        const iconNode = item.element.querySelector('svg, img');
+        if (iconNode) {
+            const clone = iconNode.cloneNode(true);
+            if (clone instanceof Element) {
+                clone.removeAttribute('id');
+            }
+            slot.appendChild(clone);
+        } else {
+            slot.appendChild(createSvgIcon(DEFAULT_BUTTON_ICON_PATH));
+        }
+        grid.appendChild(slot);
+    }
+    return grid;
 }
 
 export class ToolbarManager {
@@ -96,6 +111,7 @@ export class ToolbarManager {
      *   storage?: Storage | null,
      *   layoutStorageKey?: string,
      *   floatingController?: ToolbarFloatingController,
+     *   folderOverlay?: ToolbarFolderOverlay,
      * }} [options]
      */
     constructor(options = {}) {
@@ -104,6 +120,9 @@ export class ToolbarManager {
             : (typeof localStorage !== 'undefined' ? localStorage : null);
         this.layoutStorageKey = options.layoutStorageKey ?? STORAGE_TOOLBAR_LAYOUT_KEY;
         this.floating = options.floatingController ?? new ToolbarFloatingController({
+            storage: this.storage,
+        });
+        this.folderOverlay = options.folderOverlay ?? new ToolbarFolderOverlay({
             storage: this.storage,
         });
 
@@ -118,22 +137,63 @@ export class ToolbarManager {
         this.buttonMeta = new Map();
         /** @type {Map<string, { element: HTMLButtonElement, pluginId: string, buttonId: string }>} */
         this.mountedButtons = new Map();
-        /** @type {Set<string>} 当前已展开的 fold:<uid> 集合 */
-        this.expandedFolds = new Set();
         /** @type {Set<Function>} */
         this.subscribers = new Set();
 
-        /** @type {HTMLButtonElement | null} */
-        this.miniBtn = null;
-        this.floating.on('minimizechange', () => this.#syncMiniButton());
+        /** @type {string | null} 当前打开的文件夹 token */
+        this.activeFoldToken = null;
+        /** @type {((token: string) => void) | null} 文件夹右上角 '+' 按钮回调 */
+        this.folderAddHandler = null;
 
+        /** @type {Map<string, { foldBtn: HTMLButtonElement, entries: Array<{ element: HTMLButtonElement, token: string }> }>} */
+        this.foldGroups = new Map();
+        /** @type {MutationObserver | null} 监听折叠态按钮的 is-active 变化，实时同步角标 */
+        this.foldStateObserver =
+            typeof MutationObserver !== 'undefined'
+                ? new MutationObserver(() => this.#syncFoldBadges())
+                : null;
         this.renderScheduled = false;
         this.autoButtonSeq = 0;
-        this.justExpandedToken = null;
+
+        this.floating.on('move', () => {
+            if (this.folderOverlay.isOpen()) {
+                this.folderOverlay.close();
+            }
+        });
     }
 
     get floatingState() {
         return this.floating.state;
+    }
+
+    getFolderLayout(token) {
+        return this.folderOverlay.getFolderLayout(token);
+    }
+
+    setFolderLayout(token, layout) {
+        this.folderOverlay.setFolderLayout(token, layout);
+        this.#notifySubscribers();
+        if (this.activeFoldToken === token) {
+            this.render();
+        }
+    }
+
+    exportFolderMeta() {
+        return this.folderOverlay.exportFolderMeta();
+    }
+
+    importFolderMeta(meta) {
+        this.folderOverlay.importFolderMeta(meta);
+        this.#notifySubscribers();
+        this.render();
+    }
+
+    /**
+     * 绑定文件夹右上角 '+' 按钮的处理函数（如唤起 toolbar-layout 编辑器）
+     * @param {((token: string) => void) | null} handler
+     */
+    setFolderAddHandler(handler) {
+        this.folderAddHandler = typeof handler === 'function' ? handler : null;
     }
 
     #loadLayout() {
@@ -143,11 +203,22 @@ export class ToolbarManager {
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed)) {
-                    const valid = parsed.filter(
-                        (t) => isButtonToken(t) || isSeparatorToken(t) || isFoldToken(t)
+                    let migrated = false;
+                    const mapped = parsed.map((t) => {
+                        if (typeof t === 'string' && LEGACY_TOKEN_ALIASES[t]) {
+                            migrated = true;
+                            return LEGACY_TOKEN_ALIASES[t];
+                        }
+                        return t;
+                    });
+                    const valid = Array.from(
+                        new Set(mapped.filter((t) => isButtonToken(t) || isSeparatorToken(t) || isFoldToken(t)))
                     );
                     if (valid.length > 0) {
-                        return Array.from(new Set(valid));
+                        if (migrated) {
+                            this.storage.setItem(this.layoutStorageKey, JSON.stringify(valid));
+                        }
+                        return valid;
                     }
                 }
             }
@@ -164,37 +235,6 @@ export class ToolbarManager {
         } catch (err) {
             console.warn('[ToolbarManager] Failed to persist toolbar layout:', err);
         }
-    }
-
-    setMinimized(minimized) {
-        this.floating.setMinimized(minimized);
-    }
-
-    toggleMinimized() {
-        return this.floating.toggleMinimized();
-    }
-
-    #createMiniButton() {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.tabIndex = -1;
-        btn.className = 'scrmux-tb-btn scrmux-tb-mini-btn';
-        btn.dataset.toolbarRole = 'mini-toggle';
-        btn.addEventListener('click', () => this.toggleMinimized());
-        return btn;
-    }
-
-    #syncMiniButton() {
-        if (!this.miniBtn) return;
-        const isMini = Boolean(this.floating.state.minimized);
-        const label = isMini
-            ? resolveTitle({ titleKey: 'toolbar_expand', title: 'Expand Toolbar' }, 'Expand Toolbar')
-            : resolveTitle({ titleKey: 'toolbar_minimize', title: 'Mini Mode' }, 'Mini Mode');
-
-        this.miniBtn.title = label;
-        this.miniBtn.setAttribute('aria-label', label);
-        this.miniBtn.setAttribute('aria-pressed', String(isMini));
-        this.miniBtn.replaceChildren(createSvgIcon(isMini ? MINI_EXIT_ICON_PATH : MINI_ENTER_ICON_PATH));
     }
 
     #notifySubscribers() {
@@ -215,24 +255,18 @@ export class ToolbarManager {
         return () => this.subscribers.delete(listener);
     }
 
-    /**
-     * 绑定宿主控制栏 DOM 容器（作为独立浮动 HUD 挂载）
-     * @param {HTMLElement} containerEl
-     */
     attachContainer(containerEl) {
         this.container = containerEl;
         this.itemsEl = document.createElement('div');
         this.itemsEl.className = 'scrmux-tb-items';
         this.container.replaceChildren(this.itemsEl);
 
-        this.miniBtn = this.#createMiniButton();
         this.floating.attach(this.container, this.itemsEl);
-        this.#syncMiniButton();
         this.render();
     }
 
     // =========================================================================
-    // 浮动定位、吸附与主题装饰代理 API（委托给 ToolbarFloatingController）
+    // 浮动定位、吸附与主题装饰代理 API
     // =========================================================================
 
     getFloatingState() {
@@ -324,10 +358,10 @@ export class ToolbarManager {
                 layoutChanged = true;
             }
         }
+
         if (metaUpdated || layoutChanged) {
             this.#notifySubscribers();
         }
-
         if (layoutChanged) {
             this.scheduleRender();
         }
@@ -394,7 +428,6 @@ export class ToolbarManager {
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.tabIndex = -1;
         btn.id = rawId;
         btn.className = options.className
             ? `scrmux-tb-btn ${options.className}`
@@ -462,21 +495,71 @@ export class ToolbarManager {
         });
     }
 
+    #openFolder(token, entries, anchorEl) {
+        this.activeFoldToken = token;
+        const folderItems = entries.map((entry) => {
+            const meta = this.buttonMeta.get(entry.token);
+            return {
+                element: entry.element,
+                label: entry.element.title || resolveTitle(meta, entry.buttonId),
+            };
+        });
+
+        this.folderOverlay.open({
+            token,
+            anchorEl,
+            toolbarAnchor: this.floatingState.anchor,
+            defaultTitle: this.folderOverlay.getFolderName(token, 'Tools'),
+            items: folderItems,
+            onAdd: this.folderAddHandler ? () => this.folderAddHandler(token) : null,
+            onClose: () => {
+                if (this.activeFoldToken === token) {
+                    this.activeFoldToken = null;
+                    this.#syncFoldBadges();
+                }
+            },
+        });
+        this.#syncFoldBadges();
+    }
+
+    #syncFoldBadges() {
+        for (const [token, group] of this.foldGroups) {
+            const isOpen = this.activeFoldToken === token;
+            group.foldBtn.classList.toggle('is-active', isOpen);
+            group.foldBtn.setAttribute('aria-expanded', String(isOpen));
+
+            let activeCount = 0;
+            for (const item of group.entries) {
+                if (item.element.classList.contains('is-active')) {
+                    activeCount++;
+                }
+            }
+
+            let badge = group.foldBtn.querySelector('.scrmux-tb-folder-badge');
+            if (activeCount > 0) {
+                if (!badge) {
+                    badge = document.createElement('span');
+                    badge.className = 'scrmux-tb-folder-badge';
+                    group.foldBtn.appendChild(badge);
+                }
+                badge.textContent = String(activeCount);
+            } else if (badge) {
+                badge.remove();
+            }
+        }
+    }
+
     render() {
         if (!this.container || !this.itemsEl) return;
 
         const tokens = this.layoutTokens;
-        const justExpandedToken = this.justExpandedToken;
-        this.justExpandedToken = null;
-
         const fragment = document.createDocumentFragment();
-        if (this.miniBtn) {
-            fragment.appendChild(this.miniBtn);
-        }
-        const activeFoldPairs = [];
+        this.foldGroups.clear();
+        this.foldStateObserver?.disconnect();
+
         let hasEmittedContent = false;
-        let hasTrailingFoldEnd = false;
         let pendingSepToken = null;
+        let activeFolderEntries = null;
 
         const flushPendingSeparator = () => {
             if (!pendingSepToken) return;
@@ -492,7 +575,7 @@ export class ToolbarManager {
             const token = tokens[i];
 
             if (isSeparatorToken(token)) {
-                if (hasEmittedContent && !hasTrailingFoldEnd && !pendingSepToken) {
+                if (hasEmittedContent && !pendingSepToken) {
                     pendingSepToken = token;
                 }
                 i++;
@@ -505,67 +588,46 @@ export class ToolbarManager {
                 while (j < tokens.length && !isSeparatorToken(tokens[j]) && !isFoldToken(tokens[j])) {
                     const mounted = this.mountedButtons.get(tokens[j]);
                     if (mounted) {
-                        foldedEntries.push(mounted);
+                        foldedEntries.push({ ...mounted, token: tokens[j] });
                     }
                     j++;
                 }
 
                 if (foldedEntries.length > 0) {
                     flushPendingSeparator();
-                    const isExpanded = this.expandedFolds.has(token);
+                    const isOpen = this.activeFoldToken === token;
+                    const folderName = this.folderOverlay.getFolderName(token, 'Tools');
+
                     const foldBtn = document.createElement('button');
                     foldBtn.type = 'button';
-                    foldBtn.tabIndex = -1;
-                    foldBtn.className = isExpanded
+                    foldBtn.className = isOpen
                         ? 'scrmux-tb-btn scrmux-tb-fold-btn is-active'
                         : 'scrmux-tb-btn scrmux-tb-fold-btn';
                     foldBtn.dataset.toolbarToken = token;
-                    foldBtn.setAttribute('aria-expanded', String(isExpanded));
-                    foldBtn.title = isExpanded ? 'Collapse' : `Expand (${foldedEntries.length})`;
-                    foldBtn.appendChild(
-                        createSvgIcon(isExpanded ? FOLD_COLLAPSE_ICON_PATH : FOLD_MORE_ICON_PATH)
-                    );
+                    foldBtn.setAttribute('aria-expanded', String(isOpen));
+                    foldBtn.title = `${folderName} (${foldedEntries.length})`;
+                    foldBtn.appendChild(createFolderPreviewNode(foldedEntries));
+
                     foldBtn.addEventListener('click', () => {
-                        if (this.expandedFolds.has(token)) {
-                            this.expandedFolds.delete(token);
-                            this.justExpandedToken = null;
+                        if (this.activeFoldToken === token) {
+                            this.folderOverlay.close();
                         } else {
-                            this.expandedFolds.add(token);
-                            this.justExpandedToken = token;
+                            this.#openFolder(token, foldedEntries, foldBtn);
                         }
-                        this.render();
                     });
 
                     fragment.appendChild(foldBtn);
-                    if (isExpanded) {
-                        const shouldAnimate = justExpandedToken === token;
+                    this.foldGroups.set(token, { foldBtn, entries: foldedEntries });
 
-                        foldedEntries.forEach((item, idx) => {
-                            item.element.classList.add('scrmux-tb-fold-item');
-                            item.element.classList.toggle('is-animating', shouldAnimate);
-                            if (shouldAnimate) {
-                                item.element.style.setProperty('--scrmux-tb-fold-idx', String(Math.min(idx, 8)));
-                            } else {
-                                item.element.style.removeProperty('--scrmux-tb-fold-idx');
-                            }
-                            fragment.appendChild(item.element);
+                    for (const item of foldedEntries) {
+                        this.foldStateObserver?.observe(item.element, {
+                            attributes: true,
+                            attributeFilter: ['class'],
                         });
+                    }
 
-                        const foldEndSep = document.createElement('div');
-                        foldEndSep.className = shouldAnimate
-                            ? 'scrmux-tb-sep scrmux-tb-fold-end is-animating'
-                            : 'scrmux-tb-sep scrmux-tb-fold-end';
-                        foldEndSep.dataset.foldEnd = token;
-                        foldEndSep.setAttribute('aria-hidden', 'true');
-                        fragment.appendChild(foldEndSep);
-
-                        activeFoldPairs.push({ foldBtn, foldEndSep, items: foldedEntries });
-                        hasTrailingFoldEnd = true;
-                    } else {
-                        for (const item of foldedEntries) {
-                            clearFoldItemState(item.element);
-                        }
-                        hasTrailingFoldEnd = false;
+                    if (isOpen) {
+                        activeFolderEntries = foldedEntries;
                     }
                     hasEmittedContent = true;
                 }
@@ -577,11 +639,9 @@ export class ToolbarManager {
             if (isButtonToken(token)) {
                 const mounted = this.mountedButtons.get(token);
                 if (mounted) {
-                    clearFoldItemState(mounted.element);
                     flushPendingSeparator();
                     fragment.appendChild(mounted.element);
                     hasEmittedContent = true;
-                    hasTrailingFoldEnd = false;
                 }
             }
 
@@ -590,22 +650,27 @@ export class ToolbarManager {
 
         // 仅更新内部按钮承载层，保留主题插件挂载在 container 下的 chrome 装饰元素
         this.itemsEl.replaceChildren(fragment);
+        this.#syncFoldBadges();
 
-        for (const { foldBtn, foldEndSep, items } of activeFoldPairs) {
-            const styles = getComputedStyle(foldBtn);
-            const activeColor =
-                styles.borderTopColor &&
-                    styles.borderTopColor !== 'rgba(0, 0, 0, 0)' &&
-                    styles.borderTopColor !== 'transparent'
-                    ? styles.borderTopColor
-                    : styles.color;
-
-            if (activeColor) {
-                foldBtn.style.setProperty('--scrmux-tb-fold-accent', activeColor);
-                foldEndSep.style.setProperty('--scrmux-tb-fold-accent', activeColor);
-                for (const item of items) {
-                    item.element.style.setProperty('--scrmux-tb-fold-accent', activeColor);
-                }
+        // 若当前有打开的文件夹弹窗，同步刷新其内部列表（若已为空则自动关闭）
+        if (this.activeFoldToken) {
+            const activeGroup = this.foldGroups.get(this.activeFoldToken);
+            if (activeFolderEntries && activeFolderEntries.length > 0) {
+                this.folderOverlay.updateItems(
+                    activeFolderEntries.map((entry) => {
+                        const meta = this.buttonMeta.get(entry.token);
+                        return {
+                            element: entry.element,
+                            label: entry.element.title || resolveTitle(meta, entry.buttonId),
+                        };
+                    }),
+                    {
+                        anchorEl: activeGroup?.foldBtn ?? null,
+                        toolbarAnchor: this.floatingState.anchor,
+                    }
+                );
+            } else {
+                this.folderOverlay.close();
             }
         }
     }
@@ -620,7 +685,13 @@ export class ToolbarManager {
                 return { token, kind: 'separator' };
             }
             if (isFoldToken(token)) {
-                return { token, kind: 'fold', expanded: this.expandedFolds.has(token) };
+                return {
+                    token,
+                    kind: 'fold',
+                    expanded: this.activeFoldToken === token,
+                    folderName: this.folderOverlay.getFolderName(token, ''),
+                    grid: this.folderOverlay.getFolderLayout(token),
+                };
             }
             const { pluginId, buttonId } = parseButtonToken(token);
             const meta = this.buttonMeta.get(token);
@@ -703,7 +774,7 @@ export class ToolbarManager {
             }
         }
 
-        this.expandedFolds.clear();
+        this.folderOverlay.close();
         this.layoutTokens = [...systemTokens, SYSTEM_ANCHOR_TOKEN, ...regularTokens];
         this.#persistLayout();
         this.#notifySubscribers();

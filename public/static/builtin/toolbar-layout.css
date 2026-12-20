@@ -438,3 +438,26 @@
 .scrmux-tbe-done-btn:hover {
     background: #2563eb;
 }
+
+.scrmux-tbe-grid-select {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(191, 163, 167, 0.55);
+    background: rgba(255, 255, 255, 0.78);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+    margin-right: 4px;
+}
+
+.scrmux-tbe-grid-select:focus {
+    border-color: #e87aa4;
+}
+
+.scrmux-tbe-row.is-highlight {
+    box-shadow: 0 0 0 2px #ff7eb3;
+    transition: box-shadow 0.25s ease;
+}

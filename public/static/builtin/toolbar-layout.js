@@ -1,5 +1,7 @@
 // /static/builtin/toolbar-layout.js
 import { definePlugin, PERMISSIONS } from '@scrmux/sdk';
+import { toolbarManager } from '../sdk/toolbar-manager.js';
+import { FOLDER_GRID_PRESETS } from '../sdk/toolbar/folder-overlay.js';
 
 const TOOLBAR_LAYOUT_ICON_PATH =
     'M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2zm14 1.59L15.59 16 18 18.41 20.41 16 19 14.59l-1 1-1-1z';
@@ -100,6 +102,10 @@ export default definePlugin({
             styleLink.href = CSS_URL;
             document.head.appendChild(styleLink);
         }
+
+        toolbarManager.setFolderAddHandler((folderToken) => {
+            openEditor(folderToken);
+        });
 
         const t = (key, fallback, params) => ctx.i18n.t(key, params || fallback, fallback);
         function createActionIcon(pathData) {
@@ -216,12 +222,29 @@ export default definePlugin({
             pullCloudBtn.disabled = busy;
         }
 
+        function parseRemotePayload(decodedStr) {
+            const parsed = JSON.parse(decodedStr);
+            const isValidTokens = (arr) =>
+                Array.isArray(arr) && arr.every((item) => typeof item === 'string' && item.length > 0);
+
+            if (isValidTokens(parsed)) {
+                return { tokens: parsed, folderMeta: null };
+            }
+            if (parsed && typeof parsed === 'object' && isValidTokens(parsed.tokens)) {
+                return { tokens: parsed.tokens, folderMeta: parsed.folderMeta || null };
+            }
+            return null;
+        }
+
         async function handlePushToCloud() {
             if (isSyncing) return;
             setSyncBusy(true);
 
             try {
-                const payload = JSON.stringify(getTokens());
+                const payload = JSON.stringify({
+                    tokens: getTokens(),
+                    folderMeta: toolbarManager.exportFolderMeta(),
+                });
                 const res = await fetch(STORAGE_API_URL, {
                     method: 'POST',
                     credentials: 'same-origin',
@@ -286,13 +309,12 @@ export default definePlugin({
                     return;
                 }
 
-                const tokens = parseRemoteTokens(decodeBase64Utf8(body.data));
-                if (!tokens) {
-                    ctx.ui.toast(t('toolbar_layout_sync_failed', 'Cloud sync failed'), 2000);
-                    return;
+                const remote = parseRemotePayload(decodeBase64Utf8(body.data));
+                if (!remote) { /* 报错 toast */ return; }
+                if (remote.folderMeta) {
+                    toolbarManager.importFolderMeta(remote.folderMeta);
                 }
-
-                ctx.ui.setToolbarLayout(tokens);
+                ctx.ui.setToolbarLayout(remote.tokens);
                 renderList();
                 ctx.ui.toast(t('toolbar_layout_pull_done', 'Layout pulled from cloud'), 1600);
             } catch (err) {
@@ -435,7 +457,10 @@ export default definePlugin({
                     }
                 } else if (entry.kind === 'fold') {
                     const count = foldChildCounts.get(index) || 0;
-                    nameEl.textContent = t('toolbar_layout_fold_label', 'Collapsible Group (Fold)');
+                    const customName = entry.folderName;
+                    nameEl.textContent = customName
+                        ? `${customName} (${t('toolbar_layout_fold_short', 'Fold')})`
+                        : t('toolbar_layout_fold_label', 'Collapsible Group (Fold)');
                     metaEl.textContent =
                         count > 0
                             ? t('toolbar_layout_fold_count', `Collapses ${count} item(s) below`, { count })
@@ -480,6 +505,27 @@ export default definePlugin({
                 // 右侧微调与删除按钮
                 const controls = document.createElement('div');
                 controls.className = 'scrmux-tbe-row-controls';
+                if (entry.kind === 'fold') {
+                    const grid = entry.grid || toolbarManager.getFolderLayout(entry.token);
+                    const currentKey = `${grid.cols}x${grid.rows}`;
+
+                    const gridSelect = document.createElement('select');
+                    gridSelect.className = 'scrmux-tbe-grid-select';
+                    gridSelect.title = t('toolbar_layout_fold_grid', 'Folder Grid Size');
+                    gridSelect.setAttribute('aria-label', t('toolbar_layout_fold_grid', 'Folder Grid Size'));
+
+                    for (const preset of FOLDER_GRID_PRESETS) {
+                        gridSelect.add(new Option(preset.label, preset.key, false, preset.key === currentKey));
+                    }
+
+                    gridSelect.addEventListener('pointerdown', (e) => e.stopPropagation());
+                    gridSelect.addEventListener('change', () => {
+                        const [cols, rows] = gridSelect.value.split('x').map(Number);
+                        toolbarManager.setFolderLayout(entry.token, { cols, rows });
+                    });
+
+                    controls.appendChild(gridSelect);
+                }
 
                 const upBtn = document.createElement('button');
                 upBtn.type = 'button';
@@ -661,9 +707,17 @@ export default definePlugin({
         }
 
         // 6. 弹窗开关与事件绑定
-        function openEditor() {
+        function openEditor(focusToken = null) {
             renderList();
             backdrop.hidden = false;
+            if (focusToken) {
+                const targetRow = listEl.querySelector(`.scrmux-tbe-row[data-token="${CSS.escape(focusToken)}"]`);
+                if (targetRow) {
+                    targetRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    targetRow.classList.add('is-highlight');
+                    setTimeout(() => targetRow.classList.remove('is-highlight'), 1400);
+                }
+            }
         }
 
         function closeEditor() {
@@ -711,6 +765,7 @@ export default definePlugin({
         ctx.ui.onConfigure(openEditor);
 
         ctx.onCleanup(() => {
+            toolbarManager.setFolderAddHandler(null);
             backdrop.remove();
             styleLink?.remove();
         });

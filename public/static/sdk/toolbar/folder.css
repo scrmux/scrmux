@@ -1,0 +1,255 @@
+/* /static/sdk/toolbar/folder.css */
+
+.scrmux-tb-folder-popover {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 950;
+    width: min(var(--scrmux-tb-folder-width, 268px), calc(100vw - 24px));
+    padding: 12px 10px 10px;
+    border-radius: 20px;
+    background: var(--scrmux-tb-folder-bg, rgba(28, 31, 40, 0.88));
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--scrmux-tb-border, rgba(255, 255, 255, 0.14));
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    user-select: none;
+    -webkit-user-select: none;
+    opacity: 0;
+    transform: scale(0.94);
+    transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.scrmux-tb-folder-popover.is-open {
+    opacity: 1;
+    transform: scale(1);
+}
+.scrmux-tb-folder-popover[hidden] {
+    display: none;
+}
+
+.scrmux-tb-folder-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 4px;
+    min-height: 26px;
+}
+
+.scrmux-tb-folder-title {
+    margin: 0;
+    padding: 2px 6px;
+    border-radius: 6px;
+    color: var(--scrmux-tb-folder-text, #ffffff);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: text;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.scrmux-tb-folder-title:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.scrmux-tb-folder-title-input {
+    flex: 1;
+    min-width: 0;
+    padding: 2px 6px;
+    border: 1px solid var(--scrmux-tb-border, rgba(255, 255, 255, 0.35));
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--scrmux-tb-folder-text, #ffffff);
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+}
+
+/* 配置齿轮按钮（保留 .scrmux-tb-folder-add-btn 兼容现有主题选择器） */
+.scrmux-tb-folder-add-btn {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px solid var(--scrmux-tb-border, rgba(255, 255, 255, 0.35));
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--scrmux-tb-folder-text, #ffffff);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.15s, transform 0.2s ease;
+}
+.scrmux-tb-folder-add-btn svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+    pointer-events: none;
+}
+.scrmux-tb-folder-add-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+.scrmux-tb-folder-add-btn:hover svg {
+    transform: rotate(30deg);
+    transition: transform 0.2s ease;
+}
+.scrmux-tb-folder-add-btn[hidden] {
+    display: none;
+}
+
+/* 翻页视口：裁剪超出页面并禁止浏览器抢占手势 */
+.scrmux-tb-folder-pages {
+    overflow: hidden;
+    touch-action: none;
+    position: relative;
+}
+.scrmux-tb-folder-pages.is-swipeable {
+    cursor: grab;
+}
+.scrmux-tb-folder-pages.is-dragging {
+    cursor: grabbing;
+}
+
+/* 水平滑动轨道：1:1 跟手平移 + 松手丝滑回弹 */
+.scrmux-tb-folder-track {
+    display: flex;
+    width: 100%;
+    will-change: transform;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.scrmux-tb-folder-track.is-dragging,
+.scrmux-tb-folder-track.no-transition {
+    transition: none;
+}
+
+.scrmux-tb-folder-page {
+    flex: 0 0 100%;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--scrmux-tb-folder-cols, 3), minmax(0, 1fr));
+    align-content: start;
+    row-gap: 12px;
+    column-gap: 6px;
+    padding: 4px 2px;
+    box-sizing: border-box;
+}
+
+.scrmux-tb-folder-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.scrmux-tb-folder-cell > .scrmux-tb-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.scrmux-tb-folder-cell > .scrmux-tb-btn svg,
+.scrmux-tb-folder-cell > .scrmux-tb-btn img {
+    width: 20px !important;
+    height: 20px !important;
+}
+
+.scrmux-tb-folder-label {
+    width: 100%;
+    font-size: 11px;
+    line-height: 1.2;
+    color: var(--scrmux-tb-folder-muted, rgba(255, 255, 255, 0.9));
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 2px;
+    box-sizing: border-box;
+}
+
+.scrmux-tb-folder-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding-top: 2px;
+}
+.scrmux-tb-folder-dots[hidden] {
+    display: none;
+}
+
+.scrmux-tb-folder-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: none;
+    padding: 0;
+    background: var(--scrmux-tb-folder-dot, rgba(255, 255, 255, 0.35));
+    cursor: pointer;
+    transition: background 0.15s, transform 0.18s ease;
+}
+.scrmux-tb-folder-dot.is-active {
+    background: var(--scrmux-tb-folder-dot-active, #ffffff);
+    transform: scale(1.25);
+}
+
+/* 工具栏本体上的 2x2 文件夹缩略按钮与活跃角标 */
+.scrmux-tb-fold-btn {
+    position: relative;
+}
+.scrmux-tb-fold-preview {
+    width: 20px;
+    height: 20px;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 2px;
+    align-items: center;
+    justify-items: center;
+    pointer-events: none;
+}
+.scrmux-tb-fold-preview-slot {
+    width: 8px;
+    height: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.9;
+}
+.scrmux-tb-fold-preview-slot svg,
+.scrmux-tb-fold-preview-slot img {
+    width: 8px !important;
+    height: 8px !important;
+    display: block;
+    object-fit: contain;
+}
+.scrmux-tb-folder-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 15px;
+    text-align: center;
+    box-sizing: border-box;
+    pointer-events: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
