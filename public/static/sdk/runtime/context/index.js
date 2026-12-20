@@ -19,6 +19,7 @@ export const defaultSessionAdapter = Object.freeze({
 
 export const defaultI18nAdapter = Object.freeze({
     t: (key, params) => (i18n?.t ? i18n.t(key, params) : key),
+    getLang: () => (i18n?.getLang ? i18n.getLang() : 'en'),
 });
 
 /**
@@ -184,6 +185,9 @@ export function createPluginContext(manifest, runtime) {
             const translated = i18nAdapter.t(key, params);
             return translated === key && defaultText !== undefined ? defaultText : translated;
         },
+        getLang() {
+            return i18nAdapter.getLang();
+        }
     });
 
     // --- 会话只读信息与状态订阅 ---

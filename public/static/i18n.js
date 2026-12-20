@@ -489,6 +489,9 @@ class I18n {
         localStorage.setItem(STORAGE_KEY, lang);
         this.apply();
     }
+    getLang() {
+        return this.lang;
+    }
 
     // Look up `key` in the current locale, fall back to English, then to the key
     // itself; `{name}` placeholders are filled from `params`.
