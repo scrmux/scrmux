@@ -5,6 +5,7 @@ const DEFAULT_SETTINGS = {
     protocol_transport: "webrtc",
     video_codec: "h264",
     audio_codec: "opus",
+    plugin_clipboard_broadcast: false,
     _device_config: {},
 };
 

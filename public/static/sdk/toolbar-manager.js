@@ -78,7 +78,6 @@ function hasUiPermission(manifest, isSystem = false) {
     if (isSystem) return true;
     const granted = normalizePermissions(manifest?.permissions, {
         pluginId: manifest?.id,
-        warnLegacy: false,
         warnUnknown: false,
     });
     return granted.has(PERMISSIONS.UI);

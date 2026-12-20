@@ -54,6 +54,7 @@ export function createPluginContext(manifest, runtime) {
         onCleanup,
         trackElement,
         registerPacketHandler,
+        registerClipboardHandler,
         inputSlotManager,
         serviceBus,
         storageBackend,
@@ -111,6 +112,7 @@ export function createPluginContext(manifest, runtime) {
             guard,
             signal,
             registerPacketHandler,
+            registerClipboardHandler,
         },
         adapters.net
     );

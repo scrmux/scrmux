@@ -1,5 +1,5 @@
 // /static/sdk/store/store-client.js
-import { PERMISSIONS, LEGACY_PERMISSION_MAP } from '../permissions.js';
+import { PERMISSIONS } from '../permissions.js';
 import {
     STORAGE_REGISTRY_URL_KEY,
     DEFAULT_REGISTRY_URL,
@@ -30,7 +30,7 @@ export function normalizeDisplayPermissions(rawPermissions) {
     const result = [];
     for (const raw of rawPermissions) {
         if (typeof raw !== 'string' || !raw.trim()) continue;
-        const canonical = LEGACY_PERMISSION_MAP[raw] || raw;
+        const canonical = raw;
         if (!seen.has(canonical)) {
             seen.add(canonical);
             result.push(canonical);
@@ -49,7 +49,7 @@ export function normalizeDisplayPermissions(rawPermissions) {
  * @returns {{ id: string, label: string, desc: string, level: 'safe' | 'warn' | 'high' }}
  */
 export function getPermissionDisplayInfo(perm, { t, tWithFallback }) {
-    const canonical = LEGACY_PERMISSION_MAP[perm] || perm;
+    const canonical = perm;
     const normalizedKey = canonical.replace(/[^a-zA-Z0-9]/g, '_');
     const level = PERMISSION_LEVELS[canonical] || 'warn';
     return {

@@ -29,6 +29,7 @@ export const PACKET_TYPE = Object.freeze({
     ROTATE: 0x0b,
     START_ANDROID_APP: 0x10,
     GAMEPAD: 0x20,
+    TEXT: 0x21,
     CUSTOM_MIN: 0x80,
     CUSTOM_MAX: 0xfe,
 });
@@ -86,7 +87,6 @@ export function definePlugin(definition) {
     // 仅做声明期校验（未知权限告警；旧细粒度权限映射告警交由挂载期的权限守卫统一输出，避免重复刷屏）
     normalizePermissions(definition.permissions, {
         pluginId: definition.id,
-        warnLegacy: false,
         warnUnknown: true,
     });
 

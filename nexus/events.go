@@ -14,8 +14,6 @@ func parseEvent(raw []byte) (sdriver.Event, error) {
 	// log.Printf("Parsing control event of type: %d", eventType)
 
 	switch eventType {
-	// case sdriver.EVENT_TYPE_MOUSE:
-	// 	return parseMouseEvent(raw)
 	case sdriver.EVENT_TYPE_TOUCH:
 		return parseTouchEvent(raw)
 	case sdriver.EVENT_TYPE_PEN:
@@ -24,6 +22,8 @@ func parseEvent(raw []byte) (sdriver.Event, error) {
 		return parseMouseEvent(raw)
 	case sdriver.EVENT_TYPE_KEY:
 		return parseKeyEvent(raw)
+	case sdriver.EVENT_TYPE_TEXT:
+		return parseTextEvent(raw)
 	case sdriver.EVENT_TYPE_SCROLL:
 		return parseScrollEvent(raw)
 	case sdriver.EVENT_TYPE_ROTATE:
@@ -136,6 +136,14 @@ func parseScrollEvent(raw []byte) (sdriver.ScrollEvent, error) {
 		Buttons: uint32(raw[9]),
 	}
 	return e, nil
+}
+
+func parseTextEvent(raw []byte) (sdriver.TextEvent, error) {
+	if len(raw) < 2 {
+		return sdriver.TextEvent{}, fmt.Errorf("invalid text event message length: %d", len(raw))
+	}
+	text := string(raw[1:])
+	return sdriver.TextEvent{Text: text}, nil
 }
 
 func parseRotateEvent() (sdriver.RotateEvent, error) {

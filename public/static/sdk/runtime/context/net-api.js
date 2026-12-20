@@ -14,6 +14,8 @@ const textEncoder = new TextEncoder();
 const PEN_ROT_UNKNOWN = 0xffff;
 const PEN_TILT_UNKNOWN = 0xff;
 
+const MAX_TEXT_EVENT_BYTES = 4096;
+
 function clampUint(value, min, max, fallback = min) {
     const n = Number(value);
     if (!Number.isFinite(n)) return fallback;
@@ -39,7 +41,7 @@ export const defaultNetAdapter = Object.freeze({
  * @param {typeof defaultNetAdapter} [adapter]
  */
 export function createNetApi(deps, adapter = defaultNetAdapter) {
-    const { guard, signal, registerPacketHandler } = deps;
+    const { guard, signal, registerPacketHandler, registerClipboardHandler } = deps;
 
     const assertCustomOpcode = (opcode) => {
         if (opcode < PACKET_TYPE.CUSTOM_MIN || opcode > PACKET_TYPE.CUSTOM_MAX) {
@@ -84,6 +86,27 @@ export function createNetApi(deps, adapter = defaultNetAdapter) {
             v.setUint32(4, repeat >>> 0, false);
             v.setUint32(8, modifiers >>> 0, false);
             adapter.sendPacket(buf, true);
+        },
+        /**
+         * 发送文本注入事件（后端通常通过模拟按键实现，非 ASCII 字符取决于后端驱动支持）
+         * @param {string} text
+         */
+        sendText(text) {
+            guard.require(PERMISSIONS.INPUT, 'net.sendText()');
+            const str = String(text ?? '');
+            if (str.length === 0) return; // 避免触发后端 len(raw) < 2 报错
+
+            const data = textEncoder.encode(str);
+            if (data.byteLength > MAX_TEXT_EVENT_BYTES) {
+                throw new RangeError(
+                    `[scrmux/sdk] Text event exceeds ${MAX_TEXT_EVENT_BYTES} bytes (got ${data.byteLength}).`
+                );
+            }
+
+            const packet = new Uint8Array(1 + data.byteLength);
+            packet[0] = PACKET_TYPE.TEXT;
+            packet.set(data, 1);
+            adapter.sendPacket(packet.buffer, true);
         },
         sendTouch(action, ptrId, x, y, pressure = 65535, buttons = 1) {
             guard.require(PERMISSIONS.INPUT, 'net.sendTouch()');
@@ -277,6 +300,16 @@ export function createNetApi(deps, adapter = defaultNetAdapter) {
             if (adapter.getProtocol() !== 'webrtc') return null;
             const pc = adapter.getPeerConnection();
             return pc ? pc.getStats() : null;
+        },
+
+        onClipboard(callback) {
+            guard.require(PERMISSIONS.CLIPBOARD, 'net.onClipboard()');
+            if (typeof callback !== 'function' || !registerClipboardHandler || signal?.aborted) {
+                return () => { };
+            }
+            const off = registerClipboardHandler(callback);
+            signal?.addEventListener('abort', off, { once: true });
+            return off;
         },
     });
 }

@@ -15,22 +15,6 @@ export const DEFAULT_GRANTED_PERMISSIONS = Object.freeze([
     PERMISSIONS.STORAGE,
 ]);
 
-/** 旧细粒度权限 -> 新粗粒度权限的兼容映射（过渡期后可整体移除） */
-export const LEGACY_PERMISSION_MAP = Object.freeze({
-    'input:mouse': PERMISSIONS.INPUT,
-    'input:keyboard': PERMISSIONS.INPUT,
-    'input:touch': PERMISSIONS.INPUT,
-    'input:gamepad': PERMISSIONS.INPUT,
-    'clipboard:read': PERMISSIONS.CLIPBOARD,
-    'clipboard:write': PERMISSIONS.CLIPBOARD,
-    'screen:read': PERMISSIONS.SCREEN,
-    'ui:toolbar': PERMISSIONS.UI,
-    'ui:toolbar-layout': PERMISSIONS.UI,
-    'ui:overlay': PERMISSIONS.UI,
-    'net:custom': PERMISSIONS.NETWORK,
-    'net:raw': PERMISSIONS.NETWORK,
-});
-
 const VALID_PERMISSION_SET = new Set(Object.values(PERMISSIONS));
 
 export class PluginPermissionError extends Error {
@@ -51,13 +35,12 @@ export class PluginPermissionError extends Error {
 /**
  * 规范化权限列表：注入默认权限、兼容折叠旧权限、校验未知权限。
  * @param {string[] | undefined | null} rawPermissions
- * @param {{ pluginId?: string, warnLegacy?: boolean, warnUnknown?: boolean }} [options]
+ * @param {{ pluginId?: string, warnUnknown?: boolean }} [options]
  * @returns {Set<string>}
  */
 export function normalizePermissions(rawPermissions, options = {}) {
     const {
         pluginId = 'unknown',
-        warnLegacy = true,
         warnUnknown = true,
     } = options;
 
@@ -71,17 +54,6 @@ export function normalizePermissions(rawPermissions, options = {}) {
 
         if (VALID_PERMISSION_SET.has(perm)) {
             granted.add(perm);
-            continue;
-        }
-
-        const mapped = LEGACY_PERMISSION_MAP[perm];
-        if (mapped) {
-            granted.add(mapped);
-            if (warnLegacy) {
-                console.warn(
-                    `[scrmux/sdk] Plugin "${pluginId}" uses deprecated permission "${perm}", mapped to "${mapped}".`
-                );
-            }
             continue;
         }
 
@@ -104,7 +76,7 @@ export function normalizePermissions(rawPermissions, options = {}) {
  * 创建插件权限守卫（可替换实现，保持返回对象签名不变即可）。
  * @param {string} pluginId
  * @param {string[] | undefined | null} rawPermissions
- * @param {{ warnLegacy?: boolean, warnUnknown?: boolean }} [options]
+ * @param {{ warnUnknown?: boolean }} [options]
  * @returns {PermissionGuard}
  */
 export function createPermissionGuard(pluginId, rawPermissions, options = {}) {

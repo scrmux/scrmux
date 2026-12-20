@@ -41,6 +41,9 @@ export class PluginHost {
         /** @type {Set<Function>} */
         this.subscribers = new Set();
 
+        /** @type {Set<{ pluginId: string, handler: (text: string) => void }>} */
+        this.clipboardListeners = new Set();
+
         this.slotManager = deps.slotManager ?? new InputSlotManager();
         this.serviceBus = deps.serviceBus ?? new ServiceBus();
         this.externalRegistry = deps.externalRegistry ?? new ExternalPluginRegistry();
@@ -437,6 +440,25 @@ export class PluginHost {
         return true;
     }
 
+    /**
+     * 向声明了 clipboard 权限的插件分发远端剪贴板文本
+     * @param {string} text
+     * @returns {boolean}
+     */
+    dispatchClipboardReceived(text) {
+        if (typeof text !== 'string' || this.clipboardListeners.size === 0) {
+            return false;
+        }
+        for (const item of Array.from(this.clipboardListeners)) {
+            try {
+                item.handler(text);
+            } catch (err) {
+                console.error(`[Plugin "${item.pluginId}"] Error handling clipboard event:`, err);
+            }
+        }
+        return true;
+    }
+
     listPlugins() {
         return Array.from(this.entries.values()).map((entry) => ({
             id: entry.id,
@@ -600,6 +622,13 @@ export class PluginHost {
                         entry.ownedNodes.push(el);
                     }
                 },
+                registerClipboardHandler: (callback) => {
+                    const record = { pluginId: entry.id, handler: callback };
+                    this.clipboardListeners.add(record);
+                    const off = () => this.clipboardListeners.delete(record);
+                    entry.cleanupCallbacks.push(off);
+                    return off;
+                },
                 registerPacketHandler: (opcode, callback) => {
                     if (!this.messageListeners.has(opcode)) {
                         this.messageListeners.set(opcode, new Set());
@@ -704,6 +733,11 @@ export class PluginHost {
             }
             if (listeners.size === 0) {
                 this.messageListeners.delete(opcode);
+            }
+        }
+        for (const item of Array.from(this.clipboardListeners)) {
+            if (item.pluginId === entry.id) {
+                this.clipboardListeners.delete(item);
             }
         }
 

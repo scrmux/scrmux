@@ -116,20 +116,28 @@ export class Capability {
     }
 
     checkAbility(ability) {
+        ability = ability.toLowerCase();
         switch (ability) {
             case "can_clipboard":
+            case "clipboard":
                 return this.canClipboard();
             case "can_uhid":
+            case "uhid":
                 return this.canUhid();
             case "can_input":
+            case "input":
                 return this.canInput();
             case "can_audio":
+            case "audio":
                 return this.canAudio();
             case "can_video":
+            case "video":
                 return this.canVideo();
             case "can_shell":
+            case "shell":
                 return this.canShell();
             default:
+                console.warn(`[Capability] Unknown ability: ${ability}`);
                 return (this.caps.abilities & ability) !== 0;
         }
     }

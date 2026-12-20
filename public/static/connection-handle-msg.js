@@ -1,5 +1,6 @@
 import { ShowToast } from './screen.js';
 import { pluginManager } from './sdk/plugin-manager.js';
+import { getSetting } from './global-settings.js';
 const decoder = new TextDecoder();
 
 export function HandleBinaryData(data) {
@@ -14,6 +15,9 @@ export function HandleBinaryData(data) {
                 });
             } catch (error) {
                 console.error('Clipboard API not available:', error);
+            }
+            if (getSetting('plugin_clipboard_broadcast')) {
+                pluginManager.dispatchClipboardReceived(text);
             }
             return;
         }
