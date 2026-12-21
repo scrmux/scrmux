@@ -76,7 +76,7 @@ services:
     devices:
       - /dev/dri:/dev/dri
     volumes:
-      - ./data:/scrmux/data
+      - ./data:/data
     environment:
       - TLS=true
       - LISTEN=0.0.0.0:8081
@@ -207,7 +207,7 @@ services:
     devices:
       - /dev/dri:/dev/dri
     volumes:
-      - ./data:/scrmux/data
+      - ./data:/data
     environment:
       - TLS=true
       - LISTEN=0.0.0.0:8081

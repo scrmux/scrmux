@@ -37,6 +37,8 @@ WEB_OUT := public/console
 
 all: build-web build-main
 
+ci: build-main
+
 build-web:
 	@echo ">> [1/2] Building Web Console..."
 	cd $(WEB_DIR) && npm ci --prefer-offline && npm run build
