@@ -69,56 +69,50 @@ func New(config WebMasterConfig, staticFS fs.FS) *WebMaster {
 	return wm
 }
 
+func mustSubFS(fsys fs.FS, dir string) fs.FS {
+	sub, err := fs.Sub(fsys, dir)
+	if err != nil {
+		log.Fatalf("Failed to mount embedded FS %q: %v", dir, err)
+	}
+	return sub
+}
+
 func (wm *WebMaster) setRouter() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+
 	r := gin.Default()
 	if err := wm.configureTrustedProxies(r); err != nil {
 		log.Fatalf("Failed to configure trusted proxies: %v", err)
 	}
 
+	wm.registerStaticRoutes(r)
+	wm.registerPublicRoutes(r)
+	wm.registerAuthedRoutes(r)
+
+	wm.router = r
+}
+
+// 静态资源、健康检查与根跳转（无鉴权）
+func (wm *WebMaster) registerStaticRoutes(r *gin.Engine) {
 	r.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "pong over HTTPS"})
 	})
-
-	subFS, _ := fs.Sub(wm.staticFS, "static")
-	r.StaticFS("/static", http.FS(subFS))
-
-	r.GET("/site.webmanifest", func(ctx *gin.Context) {
-		ctx.FileFromFS("static/favicon/site.webmanifest", http.FS(wm.staticFS))
-	})
-	r.GET("/favicon.ico", func(ctx *gin.Context) {
-		// 注意：这里使用的是未经过 fs.Sub 裁剪的 wm.staticFS，所以路径包含 "static/"
-		ctx.FileFromFS("static/favicon/favicon.ico", http.FS(wm.staticFS))
+	r.GET("/", func(c *gin.Context) {
+		c.Redirect(http.StatusFound, "/console")
 	})
 
-	r.POST("/api/unlock", wm.handleUnlock)
-	if !wm.config.DisableMCP && !consts.DEMO_MODE {
-		log.Println("MCP available at /mcp")
-		r.Any("/mcp", wm.mcpAuthMiddleware(), gin.WrapH(wm.MCPManager.HttpHandler))
-	} else {
-		log.Println("MCP is disabled")
-	}
+	staticSub := mustSubFS(wm.staticFS, "static")
+	r.StaticFS("/static", http.FS(staticSub))
 
-	r.GET("/", func(ctx *gin.Context) {
-		ctx.Redirect(302, "/console")
+	r.GET("/site.webmanifest", func(c *gin.Context) {
+		c.FileFromFS("static/favicon/site.webmanifest", http.FS(wm.staticFS))
+	})
+	r.GET("/favicon.ico", func(c *gin.Context) {
+		c.FileFromFS("static/favicon/favicon.ico", http.FS(wm.staticFS))
 	})
 
-	r.POST("/api/login", wm.handleLogin)
-	r.POST("/api/passkey/login/begin", wm.handlePasskeyLoginBegin)
-	r.POST("/api/passkey/login/finish", wm.handlePasskeyLoginFinish)
-	r.GET("/setup", wm.handleSetupUI)
-	r.POST("/api/setup", wm.handleSetup)
-
-	r.GET("/shared/screen", func(ctx *gin.Context) {
-		ctx.FileFromFS("shared.html", http.FS(wm.staticFS))
-	})
-	r.GET("/shared/screen/ws", wm.handleSharedScreenWS)
-
-	consoleFS, err := fs.Sub(wm.staticFS, "console")
-	if err != nil {
-		log.Fatalf("Failed to mount console FS: %v", err)
-	}
-	consoleAssetsFS, _ := fs.Sub(consoleFS, "assets")
+	consoleFS := mustSubFS(wm.staticFS, "console")
+	consoleAssetsFS := mustSubFS(consoleFS, "assets")
 	consoleAssetsServer := http.StripPrefix("/assets/", http.FileServer(http.FS(consoleAssetsFS)))
 
 	// 公开挂载 Vite 构建出的带 hash 静态资源（供 /login /setup /unlock /console 共用）
@@ -132,66 +126,142 @@ func (wm *WebMaster) setRouter() {
 		c.Header("Cache-Control", "public, max-age=31536000, immutable")
 		consoleAssetsServer.ServeHTTP(c.Writer, c.Request)
 	})
+}
 
-	// /unlock 改为返回 Svelte SPA（/login 与 /setup 的重定向逻辑保留在原 handler 内）
+// 公开页面、分享入口、外部 MCP 与登录/初始化 API（无 HybridAuthMiddleware）
+func (wm *WebMaster) registerPublicRoutes(r *gin.Engine) {
+	// Auth SPA 入口
+	r.GET("/setup", wm.handleSetupUI)
 	r.GET("/unlock", wm.serveConsoleIndex)
 	r.GET("/login", wm.serveConsoleIndex)
 
-	r.Use(wm.HybridAuthMiddleware())
-	r.GET("/console", wm.serveConsoleIndex)
-	r.GET("/console/*filepath", wm.serveConsoleIndex)
-
-	screen := r.Group("/screen")
+	// 分享观看入口
+	shared := r.Group("/shared")
 	{
-		screen.GET("/:remoteuuid", func(ctx *gin.Context) {
-			ctx.FileFromFS("screen.html", http.FS(wm.staticFS))
+		shared.GET("/screen", func(c *gin.Context) {
+			c.FileFromFS("shared.html", http.FS(wm.staticFS))
+		})
+		shared.GET("/screen/ws", wm.handleSharedScreenWS)
+	}
+
+	// 独立 MCP 入口（使用 mcpAuthMiddleware）
+	if !wm.config.DisableMCP && !consts.DEMO_MODE {
+		log.Println("MCP available at /mcp")
+		r.Any("/mcp", wm.mcpAuthMiddleware(), gin.WrapH(wm.MCPManager.HttpHandler))
+	} else {
+		log.Println("MCP is disabled")
+	}
+
+	// 公开认证 API
+	publicAPI := r.Group("/api")
+	{
+		publicAPI.POST("/unlock", wm.handleUnlock)
+		publicAPI.POST("/login", wm.handleLogin)
+		publicAPI.POST("/setup", wm.handleSetup)
+
+		passkey := publicAPI.Group("/passkey/login")
+		{
+			passkey.POST("/begin", wm.handlePasskeyLoginBegin)
+			passkey.POST("/finish", wm.handlePasskeyLoginFinish)
+		}
+	}
+}
+
+// 需要登录态的页面与 API（显式挂在 authed group，不再污染 Engine 根中间件）
+func (wm *WebMaster) registerAuthedRoutes(r *gin.Engine) {
+	authed := r.Group("")
+	authed.Use(wm.HybridAuthMiddleware())
+
+	// Console SPA
+	console := authed.Group("/console")
+	{
+		console.GET("", wm.serveConsoleIndex)
+		console.GET("/*filepath", wm.serveConsoleIndex)
+	}
+
+	// 串流页面与会话级操作
+	screen := authed.Group("/screen")
+	{
+		screen.GET("/:remoteuuid", func(c *gin.Context) {
+			c.FileFromFS("screen.html", http.FS(wm.staticFS))
 		})
 		screen.GET("/ws", wm.handleScreenWS)
 		screen.POST("/generate-share", MasterAdvancedMiddleware(wm.Nexus), wm.handleGenerateShare)
 	}
-	api := r.Group("/api")
+
+	wm.registerAPIRoutes(authed.Group("/api"))
+}
+
+func (wm *WebMaster) registerAPIRoutes(api *gin.RouterGroup) {
+	// 会话与引导信息（Demo 模式可用）
+	api.GET("/console/bootstrap", wm.handleConsoleBootstrap)
+	api.POST("/logout", wm.handleLogout)
+	api.Any("/mcp", MasterAdvancedMiddleware(wm.Nexus), gin.WrapH(wm.MCPManager.HttpHandler))
+
+	// 设备基础信息（Demo 模式可用）
+	device := api.Group("/device")
 	{
-		api.GET("/console/bootstrap", wm.handleConsoleBootstrap)
-		api.POST("/logout", wm.handleLogout)
-		api.GET("/device/list", wm.handleListDevices)
-		api.GET("/device/configDescription", wm.handleDeviceConfigDescription)
-		api.GET("/device/streaming/status", wm.handleDeviceStreamingStatus)
-		api.Any("/mcp", MasterAdvancedMiddleware(wm.Nexus), gin.WrapH(wm.MCPManager.HttpHandler))
-		if consts.DEMO_MODE {
-			wm.router = r
-			return
-		}
-		api.GET("/auth/status", wm.handleAuthStatus)
-		// PIN 登录只是局域网快捷解锁，不允许修改管理员账户
-		account := api.Group("/account", wm.denyPINLogin())
+		device.GET("/list", wm.handleListDevices)
+		device.GET("/configDescription", wm.handleDeviceConfigDescription)
+		device.GET("/streaming/status", wm.handleDeviceStreamingStatus)
+		// 后续预留：设备串流开始/结束实时通知 WebSocket
+		// device.GET("/events", wm.handleDeviceEventsWS)
+	}
+
+	if consts.DEMO_MODE {
+		return
+	}
+
+	api.GET("/auth/status", wm.handleAuthStatus)
+
+	// 设备变更操作
+	device.POST("/remove", wm.handleRemoveDevice)
+	device.POST("/updateDisplayName", wm.handleUpdateDeviceDisplayName)
+
+	// 账户安全（PIN 登录禁止修改管理员账户）
+	account := api.Group("/account", wm.denyPINLogin())
+	{
 		account.GET("", wm.handleAccount)
 		account.POST("/password", wm.handleAccountPassword)
 		account.POST("/password-enabled", wm.handlePasswordEnabled)
 		account.POST("/passkey/begin", wm.handlePasskeyRegistrationBegin)
 		account.POST("/passkey/finish", wm.handlePasskeyRegistrationFinish)
 		account.POST("/passkey/delete", wm.handlePasskeyDelete)
-		// PIN User storage is handled separately.
-		api.Any("/account/storage", wm.handleAccountStorage)
-		api.POST("/device/remove", wm.handleRemoveDevice)
-		api.POST("/device/updateDisplayName", wm.handleUpdateDeviceDisplayName)
-		api.POST("/vnc/create", wm.handleCreateVncDevice)
-		api.GET("/gamestream/discover", wm.handleGameStreamDiscover)
-		api.POST("/gamestream/pair", wm.handleGameStreamPair)
-		api.POST("/android/discover", wm.handleAndroidDiscover)
-		api.POST("/android/pair", wm.handleAndroidPair)
-		api.POST("/android/qr", wm.handleAndroidQR)
-		api.POST("/android/qr/pair", wm.handleAndroidQRPair)
-		api.POST("/android/connect", wm.handleAndroidConnect)
-		api.POST("/android/pushfile", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidPushFile)
-		api.GET("/android/shell", MasterAdvancedMiddleware(wm.Nexus), wm.ServeAndroidShellWS)
-		api.GET("/android/listapps", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidListApps)
-		api.GET("/android/listfiles", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidListFiles)
-		api.GET("/android/downloadfile", MasterAdvancedMiddleware(wm.Nexus), wm.handleAndroidDownloadFile)
-		// Builtin MCP, with JWT Auth, rather than MCP secret
+	}
+	// PIN 用户存储独立管理，保持在 denyPINLogin() 之外
+	api.Any("/account/storage", wm.handleAccountStorage)
 
+	// VNC
+	vnc := api.Group("/vnc")
+	{
+		vnc.POST("/create", wm.handleCreateVncDevice)
 	}
 
-	wm.router = r
+	// GameStream
+	gamestream := api.Group("/gamestream")
+	{
+		gamestream.GET("/discover", wm.handleGameStreamDiscover)
+		gamestream.POST("/pair", wm.handleGameStreamPair)
+	}
+
+	// Android（配对连接 + 需要主控高级权限的会话接口）
+	android := api.Group("/android")
+	{
+		android.POST("/discover", wm.handleAndroidDiscover)
+		android.POST("/pair", wm.handleAndroidPair)
+		android.POST("/qr", wm.handleAndroidQR)
+		android.POST("/qr/pair", wm.handleAndroidQRPair)
+		android.POST("/connect", wm.handleAndroidConnect)
+
+		advanced := android.Group("", MasterAdvancedMiddleware(wm.Nexus))
+		{
+			advanced.POST("/pushfile", wm.handleAndroidPushFile)
+			advanced.GET("/shell", wm.ServeAndroidShellWS)
+			advanced.GET("/listapps", wm.handleAndroidListApps)
+			advanced.GET("/listfiles", wm.handleAndroidListFiles)
+			advanced.GET("/downloadfile", wm.handleAndroidDownloadFile)
+		}
+	}
 }
 
 func (wm *WebMaster) Serve(listen string, tls_on bool, tls_hostname string) {
