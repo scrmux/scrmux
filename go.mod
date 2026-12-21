@@ -12,7 +12,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/miekg/dns v1.1.74
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	github.com/pion/interceptor v1.0.0-rc.5
+	github.com/pion/interceptor v1.0.0-rc.4
 	github.com/pion/rtcp v1.2.21
 	github.com/pion/rtp v1.10.6
 	github.com/pion/sdp/v3 v3.0.20
@@ -55,9 +55,8 @@ require (
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/pion/datachannel v1.6.4 // indirect
-	github.com/pion/dtls/v3 v3.1.9 // indirect
 	github.com/pion/dtls/v4 v4.0.3 // indirect
-	github.com/pion/ice/v5 v5.0.0-rc.11 // indirect
+	github.com/pion/ice/v5 v5.0.0-rc.10 // indirect
 	github.com/pion/logging v0.2.4 // indirect
 	github.com/pion/mdns/v2 v2.2.2 // indirect
 	github.com/pion/randutil v0.1.0 // indirect
@@ -80,7 +79,6 @@ require (
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.11.0 // indirect
 	golang.org/x/arch v0.34.0 // indirect
-	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

@@ -1,52 +1,29 @@
 <script lang="ts">
-    import { slide } from "svelte/transition";
-    import { cubicOut } from "svelte/easing";
+    import UpdateBanner from "../lib/components/UpdateBanner.svelte";
     import { i18n } from "../lib/stores/i18n.svelte";
     import { toast } from "../lib/stores/toast.svelte";
     import { app } from "../lib/stores/app.svelte";
+    import {
+        REPO_URL,
+        RELEASES_URL,
+        compareSemver,
+        fetchLatestRelease,
+        isReleaseVersion,
+        type ReleaseInfo,
+    } from "../lib/utils/release";
 
-    const GITHUB_REPO_URL = "https://github.com/scrmux/scrmux";
     const PLUGIN_REPO_URL = "https://github.com/scrmux/scrmux-plugins";
-    const RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
-    const ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
-    const LICENSE_URL = `${GITHUB_REPO_URL}/blob/main/LICENSE`;
+    const ISSUES_URL = `${REPO_URL}/issues`;
+    const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
     const DISCORD_INVITE_URL = "https://discord.com/invite/PCxdGzk3V";
-
-    const KEY_CACHE = "scrmux_release_latest_cache";
-    const DEFAULT_CACHE_TTL = 30 * 60 * 1000;
-    const IS_RELEASE_VERSION = /^v?\d+\.\d+\.\d+$/i;
-
-    const reducedMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    interface ReleaseInfo {
-        tag_name: string;
-        name: string;
-        body: string;
-        html_url: string;
-        published_at: string;
-    }
 
     type UpdateStatus = "idle" | "available" | "up-to-date" | "latest-info";
 
-    type InlineToken =
-        | { type: "text" | "code" | "bold"; text: string }
-        | { type: "link"; text: string; href: string };
-
-    type ReleaseBlock =
-        | { type: "heading"; level: 3 | 4; tokens: InlineToken[] }
-        | { type: "paragraph"; tokens: InlineToken[] }
-        | { type: "list"; items: InlineToken[][] };
-
-    // 更新检查状态
     let checkingUpdate = $state(false);
     let updateStatus = $state<UpdateStatus>("idle");
     let latestRelease = $state<ReleaseInfo | null>(null);
-    let notesOpen = $state(false);
     let autoChecked = false;
 
-    // 直接复用 app.bootstrap 构建信息
     const buildInfo = $derived({
         version: app.bootstrap.version,
         commit: app.bootstrap.commit,
@@ -76,38 +53,17 @@
     );
     const commitUrl = $derived(
         isLinkableCommit
-            ? `${GITHUB_REPO_URL}/commit/${encodeURIComponent(cleanCommit)}`
+            ? `${REPO_URL}/commit/${encodeURIComponent(cleanCommit)}`
             : "",
     );
 
-    const latestVersionLabel = $derived(
-        latestRelease?.tag_name || latestRelease?.name || "",
-    );
-    const latestReleaseUrl = $derived(
-        latestRelease?.html_url || RELEASES_URL,
-    );
-    const latestPublishedDate = $derived(
-        formatReleaseDate(latestRelease?.published_at || ""),
-    );
-    const releaseBlocks = $derived(
-        parseReleaseBody(latestRelease?.body || ""),
-    );
-
-    interface LinkCard {
-        icon: string;
-        title: string;
-        desc: string;
-        href: string;
-        label: string;
-    }
-
-    const communityLinks = $derived<LinkCard[]>(
+    const communityLinks = $derived(
         [
             {
                 icon: "code",
                 title: i18n.t("about.link_github_title"),
                 desc: i18n.t("about.link_github_desc"),
-                href: GITHUB_REPO_URL,
+                href: REPO_URL,
                 label: "scrmux/scrmux",
             },
             {
@@ -153,229 +109,10 @@
         "PaddleOCR",
     ];
 
-    function parseRepo(repoUrl: string): { owner: string; repo: string } | null {
-        const match = String(repoUrl || "").match(
-            /github\.com\/([^/]+)\/([^/#?]+)/i,
-        );
-        if (!match) return null;
-        return { owner: match[1], repo: match[2].replace(/\.git$/i, "") };
-    }
-
-    function parseCoreVersion(v: string) {
-        const match = String(v || "")
-            .trim()
-            .match(/^v?(\d+)\.(\d+)\.(\d+)/i);
-        if (!match) return null;
-        return {
-            major: Number(match[1]),
-            minor: Number(match[2]),
-            patch: Number(match[3]),
-        };
-    }
-
-    function compareSemver(a: string, b: string): -1 | 0 | 1 | null {
-        const pa = parseCoreVersion(a);
-        const pb = parseCoreVersion(b);
-        if (!pa || !pb) return null;
-        for (const key of ["major", "minor", "patch"] as const) {
-            if (pa[key] !== pb[key]) return pa[key] > pb[key] ? 1 : -1;
-        }
-        return 0;
-    }
-
-    function pickReleaseFields(
-        data: Record<string, unknown> | null,
-    ): ReleaseInfo | null {
-        if (!data || typeof data.tag_name !== "string" || !data.tag_name) {
-            return null;
-        }
-        return {
-            tag_name: data.tag_name,
-            name:
-                typeof data.name === "string" && data.name
-                    ? data.name
-                    : data.tag_name,
-            body: typeof data.body === "string" ? data.body : "",
-            html_url: typeof data.html_url === "string" ? data.html_url : "",
-            published_at:
-                typeof data.published_at === "string" ? data.published_at : "",
-        };
-    }
-
-    function formatReleaseDate(iso: string): string {
-        if (!iso) return "";
-        const d = new Date(iso);
-        if (Number.isNaN(d.getTime())) return "";
-        return d.toISOString().slice(0, 10);
-    }
-
-    const INLINE_PATTERN =
-        /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)]+)/g;
-
-    function parseInlineTokens(line: string): InlineToken[] {
-        const tokens: InlineToken[] = [];
-        const re = new RegExp(INLINE_PATTERN.source, "g");
-        let lastIndex = 0;
-
-        for (const match of line.matchAll(re)) {
-            const index = match.index ?? 0;
-            if (index > lastIndex) {
-                tokens.push({
-                    type: "text",
-                    text: line.slice(lastIndex, index),
-                });
-            }
-
-            if (match[1] !== undefined) {
-                tokens.push({ type: "code", text: match[1] });
-            } else if (match[2] !== undefined) {
-                tokens.push({ type: "bold", text: match[2] });
-            } else if (match[3] !== undefined && match[4] !== undefined) {
-                tokens.push({
-                    type: "link",
-                    text: match[3],
-                    href: match[4],
-                });
-            } else if (match[5] !== undefined) {
-                const rawUrl = match[5];
-                const trimmedUrl = rawUrl.replace(/[.,;:!?]+$/, "");
-                const trailing = rawUrl.slice(trimmedUrl.length);
-                tokens.push({
-                    type: "link",
-                    text: trimmedUrl,
-                    href: trimmedUrl,
-                });
-                if (trailing) {
-                    tokens.push({ type: "text", text: trailing });
-                }
-            }
-
-            lastIndex = index + match[0].length;
-        }
-
-        if (lastIndex < line.length) {
-            tokens.push({ type: "text", text: line.slice(lastIndex) });
-        }
-        return tokens;
-    }
-
-    function parseReleaseBody(body: string): ReleaseBlock[] {
-        const text = String(body || "").trim();
-        if (!text) return [];
-
-        const lines = text.replace(/\r\n/g, "\n").split("\n");
-        const blocks: ReleaseBlock[] = [];
-        let currentList: InlineToken[][] | null = null;
-
-        const flushList = () => {
-            if (currentList && currentList.length > 0) {
-                blocks.push({ type: "list", items: currentList });
-            }
-            currentList = null;
-        };
-
-        for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line) {
-                flushList();
-                continue;
-            }
-
-            const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
-            if (headingMatch) {
-                flushList();
-                const level: 3 | 4 = headingMatch[1].length <= 2 ? 3 : 4;
-                blocks.push({
-                    type: "heading",
-                    level,
-                    tokens: parseInlineTokens(headingMatch[2]),
-                });
-                continue;
-            }
-
-            const listMatch = line.match(/^[-*+]\s+(.+)$/);
-            if (listMatch) {
-                if (!currentList) currentList = [];
-                currentList.push(parseInlineTokens(listMatch[1]));
-                continue;
-            }
-
-            flushList();
-            blocks.push({
-                type: "paragraph",
-                tokens: parseInlineTokens(line),
-            });
-        }
-
-        flushList();
-        return blocks;
-    }
-
-    async function fetchLatestRelease(
-        bypassCache: boolean,
-    ): Promise<
-        | { status: "ok"; data: ReleaseInfo }
-        | { status: "rate_limited" | "error"; data: null }
-    > {
-        const repoInfo = parseRepo(GITHUB_REPO_URL);
-        if (!repoInfo) return { status: "error", data: null };
-
-        if (!bypassCache) {
-            try {
-                const raw = localStorage.getItem(KEY_CACHE);
-                if (raw) {
-                    const cached = JSON.parse(raw) as {
-                        fetchedAt?: number;
-                        data?: ReleaseInfo;
-                    };
-                    if (
-                        cached?.data?.tag_name &&
-                        typeof cached.fetchedAt === "number"
-                    ) {
-                        const age = Date.now() - cached.fetchedAt;
-                        if (age >= 0 && age < DEFAULT_CACHE_TTL) {
-                            return { status: "ok", data: cached.data };
-                        }
-                    }
-                }
-            } catch {
-                // 忽略损坏缓存或受限存储
-            }
-        }
-
-        const res = await fetch(
-            `https://api.github.com/repos/${repoInfo.owner}/${repoInfo.repo}/releases/latest`,
-            { headers: { Accept: "application/vnd.github+json" } },
-        );
-        if (res.status === 403 || res.status === 429) {
-            return { status: "rate_limited", data: null };
-        }
-        if (!res.ok) {
-            return { status: "error", data: null };
-        }
-
-        const release = pickReleaseFields(
-            (await res.json()) as Record<string, unknown>,
-        );
-        if (!release) {
-            return { status: "error", data: null };
-        }
-
-        try {
-            localStorage.setItem(
-                KEY_CACHE,
-                JSON.stringify({ fetchedAt: Date.now(), data: release }),
-            );
-        } catch {
-            // 忽略存储空间不足
-        }
-        return { status: "ok", data: release };
-    }
-
     async function checkForUpdates(manual: boolean) {
         if (checkingUpdate) return;
         const currentVer = (buildInfo.version || "").trim();
-        if (!manual && (!currentVer || !IS_RELEASE_VERSION.test(currentVer))) {
+        if (!manual && (!currentVer || !isReleaseVersion(currentVer))) {
             return;
         }
 
@@ -394,11 +131,7 @@
                 return;
             }
 
-            if (latestRelease?.tag_name !== result.data.tag_name) {
-                notesOpen = false;
-            }
             latestRelease = result.data;
-
             const cmp = compareSemver(result.data.tag_name, currentVer);
             if (cmp !== null && cmp > 0) {
                 updateStatus = "available";
@@ -419,14 +152,9 @@
         }
     }
 
-    // 进入 About 页后对正式版本自动检查一次（使用 30 分钟缓存）
     $effect(() => {
         const currentVer = (buildInfo.version || "").trim();
-        if (
-            autoChecked ||
-            !currentVer ||
-            !IS_RELEASE_VERSION.test(currentVer)
-        ) {
+        if (autoChecked || !currentVer || !isReleaseVersion(currentVer)) {
             return;
         }
         autoChecked = true;
@@ -449,22 +177,6 @@
         }
     }
 </script>
-
-{#snippet renderInline(tokens: InlineToken[])}
-    {#each tokens as token, idx (idx)}
-        {#if token.type === "code"}
-            <code>{token.text}</code>
-        {:else if token.type === "bold"}
-            <strong>{token.text}</strong>
-        {:else if token.type === "link"}
-            <a href={token.href} target="_blank" rel="noopener noreferrer">
-                {token.text}
-            </a>
-        {:else}
-            {token.text}
-        {/if}
-    {/each}
-{/snippet}
 
 <section class="page">
     <header class="page-header">
@@ -508,9 +220,7 @@
                     disabled={checkingUpdate}
                     onclick={() => checkForUpdates(true)}
                 >
-                    <span class={["icon", { spin: checkingUpdate }]}>
-                        sync
-                    </span>
+                    <span class={["icon", { spin: checkingUpdate }]}>sync</span>
                     <span>
                         {checkingUpdate
                             ? i18n.t("about.checking_update")
@@ -530,121 +240,11 @@
         </div>
 
         {#if (updateStatus === "available" || updateStatus === "latest-info") && latestRelease}
-            <div
-                class={[
-                    "update-banner",
-                    { info: updateStatus === "latest-info" },
-                ]}
-                role="status"
-                transition:slide={{
-                    duration: reducedMotion ? 0 : 200,
-                    easing: cubicOut,
-                }}
-            >
-                <div class="update-top">
-                    <div class="update-meta">
-                        <div class="title-line">
-                            <span class="update-badge">
-                                {updateStatus === "available"
-                                    ? i18n.t("about.update_available_badge")
-                                    : i18n.t("about.latest_release_label")}
-                            </span>
-                            <span class="update-title">
-                                {updateStatus === "available"
-                                    ? i18n.t("about.update_available_title")
-                                    : i18n.t("about.latest_release_label")}
-                            </span>
-                            <span class="ver-pill mono">
-                                {latestVersionLabel}
-                            </span>
-                        </div>
-                        <p class="update-sub mono">
-                            {#if updateStatus === "available" && buildInfo.version}
-                                {buildInfo.version} → {latestVersionLabel}
-                            {/if}
-                            {#if updateStatus === "available" && buildInfo.version && latestPublishedDate}
-                                {" · "}
-                            {/if}
-                            {#if latestPublishedDate}
-                                {i18n.t("about.published_label")}: {latestPublishedDate}
-                            {/if}
-                        </p>
-                    </div>
-
-                    <div class="update-actions">
-                        <button
-                            type="button"
-                            class="btn-secondary"
-                            onclick={() => (notesOpen = !notesOpen)}
-                        >
-                            <span>
-                                {notesOpen
-                                    ? i18n.t("about.release_notes_hide")
-                                    : i18n.t("about.release_notes_show")}
-                            </span>
-                            <span
-                                class={[
-                                    "icon",
-                                    "chevron",
-                                    { rotated: notesOpen },
-                                ]}
-                            >
-                                expand_more
-                            </span>
-                        </button>
-
-                        <a
-                            class="btn-primary"
-                            href={latestReleaseUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            <span>{i18n.t("about.view_release_btn")}</span>
-                            <span class="icon">open_in_new</span>
-                        </a>
-                    </div>
-                </div>
-
-                {#if notesOpen}
-                    <div
-                        class="release-notes"
-                        transition:slide={{
-                            duration: reducedMotion ? 0 : 180,
-                            easing: cubicOut,
-                        }}
-                    >
-                        {#if releaseBlocks.length === 0}
-                            <p class="notes-empty">
-                                {i18n.t("about.release_notes_empty")}
-                            </p>
-                        {:else}
-                            {#each releaseBlocks as block, bi (bi)}
-                                {#if block.type === "heading"}
-                                    {#if block.level === 3}
-                                        <h3>
-                                            {@render renderInline(block.tokens)}
-                                        </h3>
-                                    {:else}
-                                        <h4>
-                                            {@render renderInline(block.tokens)}
-                                        </h4>
-                                    {/if}
-                                {:else if block.type === "list"}
-                                    <ul>
-                                        {#each block.items as item, ii (ii)}
-                                            <li>
-                                                {@render renderInline(item)}
-                                            </li>
-                                        {/each}
-                                    </ul>
-                                {:else}
-                                    <p>{@render renderInline(block.tokens)}</p>
-                                {/if}
-                            {/each}
-                        {/if}
-                    </div>
-                {/if}
-            </div>
+            <UpdateBanner
+                status={updateStatus}
+                release={latestRelease}
+                currentVersion={buildInfo.version || ""}
+            />
         {/if}
 
         <div class="divider"></div>
@@ -875,8 +475,7 @@
     .ver-pill,
     .dev-pill,
     .license-pill,
-    .ok-pill,
-    .update-badge {
+    .ok-pill {
         font-size: 11px;
         font-weight: 500;
         padding: 2px 8px;
@@ -899,141 +498,6 @@
     .ok-pill {
         background: var(--success-soft);
         color: var(--success);
-    }
-
-    .update-badge {
-        background: var(--accent);
-        color: var(--accent-fg);
-        font-weight: 600;
-    }
-
-    .update-banner {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        padding: 13px 15px;
-        border-radius: 11px;
-        background: var(--accent-soft);
-        border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-
-        &.info {
-            background: var(--bg-canvas);
-            border-color: var(--border-strong);
-
-            .update-badge {
-                background: var(--bg-hover);
-                color: var(--text-secondary);
-            }
-        }
-    }
-
-    .update-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        flex-wrap: wrap;
-    }
-
-    .update-meta {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-    }
-
-    .update-title {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--text-primary);
-    }
-
-    .update-sub {
-        margin: 0;
-        font-size: 12px;
-        color: var(--text-secondary);
-    }
-
-    .update-actions {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-    }
-
-    .release-notes {
-        max-height: 260px;
-        overflow-y: auto;
-        padding: 12px 14px;
-        border-radius: 9px;
-        background: var(--bg-canvas);
-        border: 1px solid var(--border);
-        font-size: 13px;
-        line-height: 1.6;
-        color: var(--text-secondary);
-
-        h3 {
-            margin: 12px 0 6px;
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--text-primary);
-
-            &:first-child {
-                margin-top: 0;
-            }
-        }
-
-        h4 {
-            margin: 10px 0 4px;
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-
-        p {
-            margin: 6px 0;
-
-            &:first-child {
-                margin-top: 0;
-            }
-
-            &:last-child {
-                margin-bottom: 0;
-            }
-        }
-
-        ul {
-            margin: 6px 0;
-            padding-left: 18px;
-        }
-
-        li {
-            margin: 3px 0;
-        }
-
-        code {
-            font-family: ui-monospace, SFMono-Regular, monospace;
-            font-size: 12px;
-            padding: 1px 5px;
-            border-radius: 5px;
-            background: var(--bg-hover);
-            color: var(--text-primary);
-        }
-
-        a {
-            color: var(--accent);
-            text-decoration: none;
-            word-break: break-all;
-
-            &:hover {
-                text-decoration: underline;
-            }
-        }
-    }
-
-    .notes-empty {
-        color: var(--text-muted);
-        font-style: italic;
     }
 
     .kv-grid {
@@ -1188,7 +652,6 @@
         color: var(--text-secondary);
     }
 
-    .btn-primary,
     .btn-secondary {
         height: 36px;
         padding: 0 14px;
@@ -1198,6 +661,9 @@
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        background: var(--bg-canvas);
+        border: 1px solid var(--border-strong);
+        color: var(--text-primary);
         text-decoration: none;
         cursor: pointer;
 
@@ -1205,32 +671,13 @@
             font-size: 16px;
         }
 
-        &:disabled {
-            opacity: 0.55;
-            cursor: not-allowed;
-        }
-    }
-
-    .btn-primary {
-        background: var(--accent);
-        color: var(--accent-fg);
-    }
-
-    .btn-secondary {
-        background: var(--bg-canvas);
-        border: 1px solid var(--border-strong);
-        color: var(--text-primary);
-
         &:hover:not(:disabled) {
             border-color: var(--accent);
         }
-    }
 
-    .chevron {
-        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-
-        &.rotated {
-            transform: rotate(180deg);
+        &:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
         }
     }
 
@@ -1245,10 +692,6 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .chevron {
-            transition-duration: 0.01ms !important;
-        }
-
         .spin {
             animation: none;
         }
