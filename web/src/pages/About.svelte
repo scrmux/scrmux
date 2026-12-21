@@ -11,9 +11,10 @@
         isReleaseVersion,
         type ReleaseInfo,
     } from "../lib/utils/release";
+    import { buildIssueUrl } from "../lib/utils/feedback";
 
     const PLUGIN_REPO_URL = "https://github.com/scrmux/scrmux-plugins";
-    const ISSUES_URL = `${REPO_URL}/issues`;
+
     const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
     const DISCORD_INVITE_URL = "https://discord.com/invite/PCxdGzk3V";
 
@@ -29,6 +30,13 @@
         commit: app.bootstrap.commit,
         buildTime: app.bootstrap.build_time,
     });
+    const issuesUrl = $derived(
+        buildIssueUrl({
+            version: buildInfo.version,
+            commit: buildInfo.commit,
+            buildTime: buildInfo.buildTime,
+        }),
+    );
 
     const hasBuildInfo = $derived(
         Boolean(buildInfo.version || buildInfo.commit || buildInfo.buildTime),
@@ -91,7 +99,7 @@
                 icon: "bug_report",
                 title: i18n.t("about.link_issues_title"),
                 desc: i18n.t("about.link_issues_desc"),
-                href: ISSUES_URL,
+                href: issuesUrl,
                 label: "Issues",
             },
         ].filter((item) => Boolean(item.href)),
@@ -420,7 +428,7 @@
         gap: 8px;
         flex-wrap: wrap;
     }
-
+    
     .brand-mark {
         width: 46px;
         height: 46px;
