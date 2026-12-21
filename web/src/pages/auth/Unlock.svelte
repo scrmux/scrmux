@@ -137,7 +137,7 @@
   </form>
 
   <div class="alt-entry">
-    <a href="/login?account=1">{i18n.t('auth.login_subtitle')}</a>
+    <a href="/login?account=1">{i18n.t('auth.use_admin_or_passkey')}</a>
   </div>
 </AuthLayout>
 

@@ -69,7 +69,7 @@
   }
 </script>
 
-<AuthLayout title={i18n.t('auth.login_title')} subtitle={i18n.t('auth.use_admin_or_passkey')}>
+<AuthLayout title={i18n.t('auth.login_title')} subtitle={i18n.t('auth.login_subtitle')}>
   <form class="form" onsubmit={handlePasswordSubmit}>
     {#if errorMsg}
       <div class="alert" role="alert">

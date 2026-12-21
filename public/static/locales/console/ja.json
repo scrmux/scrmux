@@ -65,7 +65,7 @@
   "auth.setup_subtitle": "初回セットアップとして管理者アカウントを作成します",
   "auth.setup_success": "初期化が完了しました。ログインしてください",
   "auth.setup_title": "管理者アカウントの初期設定",
-  "auth.use_admin_or_passkey": "管理者アカウント / パスキーでログイン →",
+  "auth.use_admin_or_passkey": "管理者アカウント / パスキーでログイン",
   "auth.username": "ユーザー名",
   "auth.username_required": "ユーザー名を入力してください",
   "av_sync": "音声・映像の同期",

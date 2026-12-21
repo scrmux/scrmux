@@ -94,7 +94,7 @@ const CONSOLE_DICT = {
   'auth.setup_subtitle': ['First-time setup: create the administrator account', '首次使用 Scrmux，请创建唯一管理员账号', '初回セットアップとして管理者アカウントを作成します'],
   'auth.setup_success': ['Initialized successfully, please sign in', '初始化成功，请登录', '初期化が完了しました。ログインしてください'],
   'auth.setup_title': ['Initialize Administrator', '初始化管理员账户', '管理者アカウントの初期設定'],
-  'auth.use_admin_or_passkey': ['Sign in with administrator account / Passkey →', '使用管理员账号 / Passkey 登录 →', '管理者アカウント / パスキーでログイン →'],
+  'auth.use_admin_or_passkey': ['Sign in with administrator account / Passkey', '使用管理员账号 / Passkey 登录', '管理者アカウント / パスキーでログイン'],
   'auth.username': ['Username', '用户名', 'ユーザー名'],
   'auth.username_required': ['Please enter your username', '请输入用户名', 'ユーザー名を入力してください'],
 

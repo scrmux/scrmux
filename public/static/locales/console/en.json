@@ -65,7 +65,7 @@
   "auth.setup_subtitle": "First-time setup: create the administrator account",
   "auth.setup_success": "Initialized successfully, please sign in",
   "auth.setup_title": "Initialize Administrator",
-  "auth.use_admin_or_passkey": "Sign in with administrator account / Passkey →",
+  "auth.use_admin_or_passkey": "Sign in with administrator account / Passkey",
   "auth.username": "Username",
   "auth.username_required": "Please enter your username",
   "av_sync": "A/V Sync",

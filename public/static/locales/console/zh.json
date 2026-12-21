@@ -65,7 +65,7 @@
   "auth.setup_subtitle": "首次使用 Scrmux，请创建唯一管理员账号",
   "auth.setup_success": "初始化成功，请登录",
   "auth.setup_title": "初始化管理员账户",
-  "auth.use_admin_or_passkey": "使用管理员账号 / Passkey 登录 →",
+  "auth.use_admin_or_passkey": "使用管理员账号 / Passkey 登录",
   "auth.username": "用户名",
   "auth.username_required": "请输入用户名",
   "av_sync": "音画同步",
