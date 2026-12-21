@@ -24,3 +24,8 @@ public/static/paddleocr/*.onnx
 public/static/paddleocr/*.txt
 
 data/
+
+# Web Console build output (keep .gitkeep for go:embed)
+public/console/*
+!public/console/.gitkeep
+web/node_modules/

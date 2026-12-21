@@ -8,7 +8,7 @@ func ConfigDescription() []ConfigParamDescription {
 		return []ConfigParamDescription{
 			{
 				Name:        "protocol_transport",
-				Type:        "string",
+				Type:        "select",
 				Required:    true,
 				Default:     consts.PROTOCOL_TYPE_WEBRTC,
 				Options:     []string{consts.PROTOCOL_TYPE_WEBRTC, consts.PROTOCOL_TYPE_WEBSOCKET},
@@ -16,7 +16,7 @@ func ConfigDescription() []ConfigParamDescription {
 			},
 			{
 				Name:        "video_codec",
-				Type:        "string",
+				Type:        "select",
 				Required:    true,
 				Default:     consts.CODEC_TYPE_H264,
 				Options:     []string{consts.CODEC_TYPE_H264},
@@ -24,7 +24,7 @@ func ConfigDescription() []ConfigParamDescription {
 			},
 			{
 				Name:        "audio_codec",
-				Type:        "string",
+				Type:        "select",
 				Required:    true,
 				Default:     consts.CODEC_TYPE_OPUS,
 				Options:     []string{consts.CODEC_TYPE_OPUS},

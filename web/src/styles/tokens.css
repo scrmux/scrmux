@@ -1,0 +1,81 @@
+:root,
+[data-theme='dark'] {
+    --bg-sidebar: #111214;
+    --bg-canvas: #16171a;
+    --bg-surface: #1c1d21;
+    --bg-hover: rgba(255, 255, 255, 0.06);
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text-primary: #e8eaed;
+    --text-secondary: #9aa0a6;
+    --text-muted: #6e747c;
+    --accent: #a8c7fa;
+    --accent-soft: rgba(168, 199, 250, 0.14);
+    --accent-fg: #0b192c;
+    --danger: #f28b82;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --sidebar-width: 232px;
+    --bg-elevated: #24262b;
+    --success: #34d399;
+    --success-soft: rgba(52, 211, 153, 0.14);
+    --warning: #fbbf24;
+    --warning-soft: rgba(251, 191, 36, 0.14);
+    --danger-soft: rgba(242, 139, 130, 0.14);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme='light'] {
+    --bg-sidebar: #f6f6f6;
+    --bg-canvas: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-hover: rgba(0, 0, 0, 0.045);
+    --border: #e5e7eb;
+    --border-strong: #d1d5db;
+    --text-primary: #1f2328;
+    --text-secondary: #57606a;
+    --text-muted: #8c959f;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.1);
+    --accent-fg: #ffffff;
+    --danger: #dc2626;
+    --bg-elevated: #ffffff;
+    --success: #16a34a;
+    --success-soft: rgba(22, 163, 74, 0.1);
+    --warning: #d97706;
+    --warning-soft: rgba(217, 119, 6, 0.1);
+    --danger-soft: rgba(220, 38, 38, 0.1);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+.icon {
+    font-family: 'Material Symbols Rounded';
+    font-size: 20px;
+    line-height: 1;
+    user-select: none;
+}

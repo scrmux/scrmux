@@ -1,3 +1,4 @@
+// static/connection-default-plugins.js
 export const BUILTIN_PLUGIN_URLS = [
     '/static/builtin/plugin-store.js',
     '/static/builtin/toolbar-layout.js',

@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -90,9 +91,6 @@ func (wm *WebMaster) setRouter() {
 		ctx.FileFromFS("static/favicon/favicon.ico", http.FS(wm.staticFS))
 	})
 
-	r.GET("/unlock", func(ctx *gin.Context) {
-		ctx.FileFromFS("unlock.html", http.FS(wm.staticFS))
-	})
 	r.POST("/api/unlock", wm.handleUnlock)
 	if !wm.config.DisableMCP && !consts.DEMO_MODE {
 		log.Println("MCP available at /mcp")
@@ -100,10 +98,6 @@ func (wm *WebMaster) setRouter() {
 	} else {
 		log.Println("MCP is disabled")
 	}
-	// err := wm.MCPManager.StartViewSession(wm.Nexus, "88df05c6-83bf-4670-abcd-c3a8bf93aded")
-	// if err != nil {
-	// 	log.Printf("failed to start mcp view session: %v", err)
-	// }
 
 	r.GET("/", func(ctx *gin.Context) {
 		ctx.Redirect(302, "/console")
@@ -128,7 +122,32 @@ func (wm *WebMaster) setRouter() {
 	})
 	r.GET("/shared/screen/ws", wm.handleSharedScreenWS)
 
+	consoleFS, err := fs.Sub(wm.staticFS, "console")
+	if err != nil {
+		log.Fatalf("Failed to mount console FS: %v", err)
+	}
+	consoleAssetsFS, _ := fs.Sub(consoleFS, "assets")
+	consoleAssetsServer := http.StripPrefix("/assets/", http.FileServer(http.FS(consoleAssetsFS)))
+
+	// 公开挂载 Vite 构建出的带 hash 静态资源（供 /login /setup /unlock /console 共用）
+	r.GET("/assets/*filepath", func(c *gin.Context) {
+		rel := strings.TrimPrefix(c.Param("filepath"), "/")
+		info, err := fs.Stat(consoleAssetsFS, rel)
+		if err != nil || info.IsDir() {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		consoleAssetsServer.ServeHTTP(c.Writer, c.Request)
+	})
+
+	// /unlock 改为返回 Svelte SPA（/login 与 /setup 的重定向逻辑保留在原 handler 内）
+	r.GET("/unlock", wm.serveConsoleIndex)
+
 	r.Use(wm.HybridAuthMiddleware())
+	r.GET("/console", wm.serveConsoleIndex)
+	r.GET("/console/*filepath", wm.serveConsoleIndex)
+
 	screen := r.Group("/screen")
 	{
 		screen.GET("/:remoteuuid", func(ctx *gin.Context) {
@@ -137,16 +156,10 @@ func (wm *WebMaster) setRouter() {
 		screen.GET("/ws", wm.handleScreenWS)
 		screen.POST("/generate-share", MasterAdvancedMiddleware(wm.Nexus), wm.handleGenerateShare)
 	}
-
-	r.GET("/console", func(c *gin.Context) {
-		c.FileFromFS("console.html", http.FS(wm.staticFS))
-	})
-
-	r.GET("/is-demo", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"isDemo": consts.DEMO_MODE})
-	})
 	api := r.Group("/api")
 	{
+		api.GET("/console/bootstrap", wm.handleConsoleBootstrap)
+		api.POST("/logout", wm.handleLogout)
 		api.GET("/device/list", wm.handleListDevices)
 		api.GET("/device/configDescription", wm.handleDeviceConfigDescription)
 		api.GET("/device/streaming/status", wm.handleDeviceStreamingStatus)

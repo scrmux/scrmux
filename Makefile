@@ -26,18 +26,20 @@ ifeq ($(GOOS),android)
 endif
 
 # --- 路径配置 ---
-RECORDER_DIR := sdriver/linux/bin
-RECORDER_BIN := recorder
-RECORDER_OUT := $(RECORDER_DIR)/$(RECORDER_BIN)
-
 DIST_DIR ?= dist
 SUFFIX ?= -$(GOOS)-$(GOARCH)
 MAIN_OUT := $(DIST_DIR)/scrmux$(SUFFIX)$(EXE)
 
-# --- 构建目标 ---
-all: build-main
+WEB_DIR := web
+WEB_OUT := public/console
 
-ci: all
+.PHONY: all build-web build-main clean ci
+
+all: build-web build-main
+
+build-web:
+	@echo ">> [1/2] Building Web Console..."
+	cd $(WEB_DIR) && npm ci --prefer-offline && npm run build
 
 build-main:
 	@echo ">> [2/2] Building Main App ($(VERSION)) for $(GOOS)/$(GOARCH)..."
@@ -46,5 +48,6 @@ build-main:
 	go build -v -ldflags "$(LDFLAGS)" -o "$(MAIN_OUT)" .
 
 clean:
-	rm -f scrmux* $(RECORDER_DIR)/*
+	rm -f scrmux*
 	rm -rf dist
+	find $(WEB_OUT) -mindepth 1 ! -name '.gitkeep' -delete

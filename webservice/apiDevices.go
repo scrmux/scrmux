@@ -27,6 +27,7 @@ type deviceView struct {
 	DeviceADBState     string `json:"device_adb_state,omitempty"`
 	DevicePairing      string `json:"device_pairing"`
 	DeviceStreaming    bool   `json:"device_streaming"`
+	DeviceStreamConfig any    `json:"device_stream_config,omitempty"` // 新增
 	DeviceConnectionIP string `json:"device_connection_ip,omitempty"`
 }
 
@@ -109,7 +110,11 @@ func (wm *WebMaster) handleListDevices(c *gin.Context) {
 		return
 	}
 	for i := range views {
-		views[i].DeviceStreaming, _ = wm.Nexus.GetStreamingConfigByRemoteUUID(views[i].DeviceUUID)
+		streaming, cfg := wm.Nexus.GetStreamingConfigByRemoteUUID(views[i].DeviceUUID)
+		views[i].DeviceStreaming = streaming
+		if streaming {
+			views[i].DeviceStreamConfig = cfg
+		}
 	}
 	c.JSON(200, gin.H{"devices": views})
 }
