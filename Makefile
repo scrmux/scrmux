@@ -1,4 +1,4 @@
-.PHONY: all build-LinuxRecorder build-main clean ci
+.PHONY: all build-web build-main clean ci
 
 # --- 变量定义 ---
 PATH := /usr/local/go/bin:$(PATH)
@@ -32,8 +32,7 @@ MAIN_OUT := $(DIST_DIR)/scrmux$(SUFFIX)$(EXE)
 
 WEB_DIR := web
 WEB_OUT := public/console
-
-.PHONY: all build-web build-main clean ci
+WEB_NODE_MODULES := $(WEB_DIR)/node_modules
 
 all: build-web build-main
 
@@ -41,8 +40,11 @@ ci: build-main
 
 build-web:
 	@echo ">> [1/2] Building Web Console..."
-	cd $(WEB_DIR) && npm ci --prefer-offline && npm run build
-
+	@if [ ! -d "$(WEB_NODE_MODULES)" ] || [ "$(WEB_DIR)/package-lock.json" -nt "$(WEB_NODE_MODULES)" ]; then \
+		cd $(WEB_DIR) && npm ci --prefer-offline; \
+	fi
+	cd $(WEB_DIR) && npm run build
+	
 build-main:
 	@echo ">> [2/2] Building Main App ($(VERSION)) for $(GOOS)/$(GOARCH)..."
 	@echo "   Output: $(MAIN_OUT)"
