@@ -104,6 +104,8 @@ services:
 ```
 
 You might also change/add options in `data/config.yml`
+
+After configured, visit `/setup` to create a account.
 </details>
 
 
@@ -148,7 +150,7 @@ curl -fL https://github.com/scrmux/scrmux/releases/latest/download/scrmux-linux-
 curl -fsSL https://raw.githubusercontent.com/huonwe/scrmux/main/config.yml -o ./data/config.yml
 chmod +x scrmux
 
-# 3. Start scrmux and enable tls (visit https://<your-ip>:8081):
+# 3. Start scrmux and enable tls (visit https://<your-ip>:8081/setup):
 ./scrmux --tls
 ```
 
@@ -183,6 +185,8 @@ If you forget the password, run `./scrmux -D ./data --reset-password <username>`
 
 ## 🚀 Usage
 
+After configured, visit `/setup` to create a account.
+
 ### Option 1: Use Pre-built Binary
 
 Download the latest binary from the [Releases](https://github.com/huonwe/scrmux/releases) page.
@@ -202,7 +206,7 @@ adb connect <your Android device IP>
 ./scrmux --tls
 ```
 
-Then open your browser and visit: `https://<ip_listen>:<port_listen>`
+Then open your browser and visit: `https://<ip_listen>:<port_listen>/setup`
 
 ### Option 2: Build from Source
 
