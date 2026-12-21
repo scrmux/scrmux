@@ -3,6 +3,7 @@ package webservice
 import (
 	"net/http"
 	"net/http/httptest"
+	"scrmux/config"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -12,7 +13,7 @@ import (
 
 func TestMCPRouteBearerAuthentication(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	wm := New(WebMasterConfig{MCPSecret: "test-mcp-secret"}, fstest.MapFS{
+	wm := New(&config.Store{}, fstest.MapFS{
 		"static/test.txt": &fstest.MapFile{Data: []byte("test")},
 	})
 	wm.setRouter()
@@ -65,7 +66,7 @@ func TestMCPRouteBearerAuthentication(t *testing.T) {
 		t.Fatalf("authenticated MCP initialization failed: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	wmEmpty := New(WebMasterConfig{}, fstest.MapFS{"static/test.txt": &fstest.MapFile{Data: []byte("test")}})
+	wmEmpty := New(&config.Store{}, fstest.MapFS{"static/test.txt": &fstest.MapFile{Data: []byte("test")}})
 	wmEmpty.setRouter()
 	for _, header := range []string{"", "Bearer ", "Bearer test-mcp-secret"} {
 		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)

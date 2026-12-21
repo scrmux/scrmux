@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import type { Device, StreamingStatus } from '../types/device';
   import { i18n } from '../stores/i18n.svelte';
 
@@ -65,8 +67,17 @@
     if (cfg.audio_codec) parts.push(String(cfg.audio_codec).toUpperCase());
     if (cfg.video_bit_rate) parts.push(String(cfg.video_bit_rate));
     if (parts.length) return parts.join(' · ');
-    return configSummary || i18n.t('devices.default_config')
+    return configSummary || i18n.t('devices.default_config');
   });
+
+  function popover(_node: HTMLElement, { duration = 160 } = {}) {
+    return {
+      duration,
+      easing: cubicOut,
+      css: (t: number) =>
+        `opacity: ${t}; transform: translateY(${(1 - t) * -6}px) scale(${0.95 + t * 0.05});`,
+    };
+  }
 
   function handleWindowClick(e: MouseEvent) {
     if (menuOpen && menuWrap && !menuWrap.contains(e.target as Node)) {
@@ -77,7 +88,10 @@
 
 <svelte:window onclick={handleWindowClick} />
 
-<article class={['card', { ignored, streaming: isStreaming }]}>
+<article
+  class={['card', { ignored, streaming: isStreaming, 'menu-open': menuOpen }]}
+  in:fly={{ y: 10, duration: 240, easing: cubicOut }}
+>
   <div class="card-top">
     <div class="identity">
       <div class="avatar">
@@ -110,7 +124,7 @@
     <div class="card-actions" bind:this={menuWrap}>
       <button
         type="button"
-        class="action-btn"
+        class="action-btn gear-btn"
         title={i18n.t('devices.configure')}
         onclick={() => onConfigure(device)}
       >
@@ -119,7 +133,7 @@
 
       <button
         type="button"
-        class="action-btn"
+        class={['action-btn', { open: menuOpen }]}
         title={i18n.t('devices.more_actions')}
         aria-expanded={menuOpen}
         onclick={() => (menuOpen = !menuOpen)}
@@ -128,7 +142,7 @@
       </button>
 
       {#if menuOpen}
-        <div class="dropdown" role="menu">
+        <div class="dropdown" role="menu" transition:popover>
           <button
             type="button"
             role="menuitem"
@@ -189,6 +203,7 @@
 
 <style>
   .card {
+    position: relative;
     background: var(--bg-surface);
     border: 1px solid var(--border);
     border-radius: 16px;
@@ -196,11 +211,55 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    transition: border-color 0.15s, opacity 0.15s;
+    transition:
+      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.2s ease,
+      opacity 0.25s ease,
+      filter 0.25s ease;
 
-    &:hover { border-color: var(--border-strong); }
-    &.streaming { border-color: rgba(52, 211, 153, 0.35); }
-    &.ignored { opacity: 0.48; filter: grayscale(0.6); }
+    &:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+      box-shadow:
+        0 10px 24px -12px rgba(0, 0, 0, 0.14),
+        0 2px 6px -2px rgba(0, 0, 0, 0.06);
+      z-index: 2;
+
+      .avatar {
+        transform: scale(1.06);
+      }
+
+      .meta-bar {
+        border-color: var(--border-strong);
+      }
+    }
+
+    &.menu-open {
+      z-index: 30;
+    }
+
+    &.streaming {
+      border-color: rgba(52, 211, 153, 0.38);
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.1);
+
+      &:hover {
+        border-color: rgba(52, 211, 153, 0.62);
+        box-shadow:
+          0 12px 26px -12px rgba(16, 185, 129, 0.24),
+          0 0 0 1px rgba(52, 211, 153, 0.22);
+      }
+    }
+
+    &.ignored {
+      opacity: 0.48;
+      filter: grayscale(0.6);
+
+      &:hover {
+        opacity: 0.78;
+        filter: grayscale(0.2);
+      }
+    }
   }
 
   .card-top {
@@ -229,6 +288,7 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .status-dot {
@@ -240,11 +300,38 @@
     border-radius: 50%;
     background: var(--text-muted);
     border: 2px solid var(--bg-surface);
+    transition: background-color 0.25s ease, box-shadow 0.25s ease;
 
-    &.online { background: var(--success); }
+    &.online {
+      background: var(--success);
+    }
+
     &.live {
       background: var(--success);
-      box-shadow: 0 0 0 3px var(--success-soft);
+      box-shadow: 0 0 0 2px var(--success-soft);
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -2px;
+        border-radius: 50%;
+        border: 2px solid var(--success);
+        opacity: 0;
+        pointer-events: none;
+        animation: live-ping 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      }
+    }
+  }
+
+  @keyframes live-ping {
+    0% {
+      transform: scale(0.95);
+      opacity: 0.72;
+    }
+    75%,
+    100% {
+      transform: scale(2.15);
+      opacity: 0;
     }
   }
 
@@ -326,9 +413,26 @@
     align-items: center;
     justify-content: center;
     color: var(--text-secondary);
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
 
-    .icon { font-size: 18px; }
-    &:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .icon {
+      font-size: 18px;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &:hover,
+    &.open {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    &:active {
+      transform: scale(0.9);
+    }
+
+    &.gear-btn:hover .icon {
+      transform: rotate(45deg);
+    }
   }
 
   .dropdown {
@@ -342,6 +446,7 @@
     border: 1px solid var(--border-strong);
     box-shadow: var(--shadow-lg);
     z-index: 20;
+    transform-origin: top right;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -356,15 +461,36 @@
       font-size: 13px;
       color: var(--text-primary);
       text-align: left;
+      transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
 
-      .icon { font-size: 17px; color: var(--text-secondary); }
-      &:hover { background: var(--bg-hover); }
+      .icon {
+        font-size: 17px;
+        color: var(--text-secondary);
+        transition: transform 0.16s ease;
+      }
+
+      &:hover {
+        background: var(--bg-hover);
+
+        .icon {
+          transform: scale(1.08);
+        }
+      }
+
+      &:active {
+        transform: scale(0.97);
+      }
+
       &.danger {
         color: var(--danger);
         .icon { color: var(--danger); }
         &:hover { background: var(--danger-soft); }
       }
-      &:disabled { opacity: 0.5; cursor: not-allowed; }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
     }
   }
 
@@ -383,6 +509,7 @@
     border-radius: 8px;
     background: var(--bg-canvas);
     border: 1px solid var(--border);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
   }
 
   .meta-text {
@@ -417,9 +544,21 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease,
+      border-color 0.18s ease,
+      box-shadow 0.2s ease,
+      transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 
-    .icon { font-size: 18px; }
+    .icon {
+      font-size: 18px;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &:active {
+      transform: scale(0.975);
+    }
   }
 
   .btn-start {
@@ -431,6 +570,11 @@
     &:hover {
       background: var(--accent);
       color: var(--accent-fg);
+      box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--accent) 55%, transparent);
+
+      .icon {
+        transform: translateX(1px) scale(1.12);
+      }
     }
   }
 
@@ -443,6 +587,11 @@
     &:hover {
       background: var(--success);
       color: #052e16;
+      box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--success) 55%, transparent);
+
+      .icon {
+        transform: scale(1.1);
+      }
     }
   }
 
@@ -455,6 +604,33 @@
     &:hover {
       border-color: var(--border-strong);
       color: var(--text-primary);
+
+      .icon {
+        transform: scale(1.08);
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card,
+    .avatar,
+    .status-dot,
+    .action-btn,
+    .action-btn .icon,
+    .dropdown button,
+    .dropdown button .icon,
+    .meta-bar,
+    .btn-start,
+    .btn-live,
+    .btn-sub,
+    .btn-start .icon,
+    .btn-live .icon,
+    .btn-sub .icon {
+      transition-duration: 0.01ms !important;
+    }
+
+    .status-dot.live::after {
+      animation: none;
     }
   }
 </style>

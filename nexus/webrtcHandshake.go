@@ -12,7 +12,7 @@ import (
 	"github.com/pion/webrtc/v5"
 )
 
-func createPeerConnection(cfg ConnectionConfig) (*webrtc.PeerConnection, error) {
+func (n *Nexus) createPeerConnection(cfg ConnectionConfig) (*webrtc.PeerConnection, error) {
 	if cfg.VideoCodec != consts.CODEC_TYPE_H264 && cfg.VideoCodec != consts.CODEC_TYPE_H265 && cfg.VideoCodec != consts.CODEC_TYPE_AV1 {
 		return nil, errors.New("WebRTC: Unsupported video codec: " + cfg.VideoCodec)
 	}
@@ -57,18 +57,20 @@ func createPeerConnection(cfg ConnectionConfig) (*webrtc.PeerConnection, error) 
 	if err := webrtc.RegisterDefaultInterceptors(m, i); err != nil {
 		return nil, fmt.Errorf("failed to register default interceptors: %v", err)
 	}
+	rtCfg := n.configStore.Get()
 	settingEngine := webrtc.SettingEngine{}
-	err = settingEngine.SetEphemeralUDPPortRange(consts.UDP_RANGE_START, consts.UDP_RANGE_END)
+	err = settingEngine.SetEphemeralUDPPortRange(rtCfg.UDPRangeStart, rtCfg.UDPRangeEnd)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set ephemeral UDP port range: %v", err)
 	}
 	api := webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(i), webrtc.WithSettingEngine(settingEngine))
 	// Configure ICE servers (STUN) for NAT traversal
-	config := webrtc.Configuration{
-		ICEServers: []webrtc.ICEServer{
-			{URLs: consts.ICE_SERVERS},
-		},
+	var iceServers []webrtc.ICEServer
+	if len(rtCfg.ICEServers) > 0 {
+		iceServers = []webrtc.ICEServer{{URLs: rtCfg.ICEServers}}
 	}
+	config := webrtc.Configuration{ICEServers: iceServers}
+
 	// Create PeerConnection
 	peerConnection, err := api.NewPeerConnection(config)
 	if err != nil {

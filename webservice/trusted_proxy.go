@@ -50,7 +50,7 @@ func parseTrustedProxies(raw []string) ([]string, []netip.Prefix, error) {
 }
 
 func (wm *WebMaster) configureTrustedProxies(r *gin.Engine) error {
-	cleaned, prefixes, err := parseTrustedProxies(wm.config.TrustedProxies)
+	cleaned, prefixes, err := parseTrustedProxies(wm.configStore.Get().TrustedProxies)
 	if err != nil {
 		return err
 	}

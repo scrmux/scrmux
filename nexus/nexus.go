@@ -1,11 +1,12 @@
 package nexus
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"log"
-	"math/rand"
+	"scrmux/config"
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/sdriver"
@@ -29,6 +30,7 @@ import (
 
 type Nexus struct {
 	sync.RWMutex
+	configStore     *config.Store
 	bindings        map[string]*remoteBinding // remoteUUID -> 路由绑定关系
 	sessions        map[string]*ViewSession   // sessionID -> ViewSession
 	sessionToRemote map[string]string         // sessionID -> remoteUUID（反向索引，方便断线时 O(1) 查找）
@@ -39,8 +41,6 @@ type Nexus struct {
 
 	sessionPrefix string
 	sessionSeq    atomic.Uint64
-
-	mtu uint16 // RTP 分包器的 MTU 大小，通常 1200 左右很安全
 }
 
 // 初始化 Nexus 时生成一次 3~4 位的随机前缀
@@ -56,16 +56,13 @@ func (n *Nexus) nextSessionID() string {
 	return n.sessionPrefix + "-" + strconv.FormatUint(seq, 36)
 }
 
-func NewNexus(mtu uint16) *Nexus {
-	if mtu == 0 {
-		mtu = 1200 // 默认 MTU 大小
-	}
+func NewNexus(configStore *config.Store) *Nexus {
 	n := &Nexus{
+		configStore:      configStore,
 		sessions:         make(map[string]*ViewSession),
 		bindings:         make(map[string]*remoteBinding),
 		sessionToRemote:  make(map[string]string),
 		mcpInputEventBus: make(chan sdriver.Event, 100), // 初始化事件总线，缓冲区大小可根据需求调整
-		mtu:              mtu,
 		stopCh:           make(chan struct{}),
 		sessionPrefix:    newSessionPrefix(),
 		sessionSeq:       atomic.Uint64{},
@@ -216,7 +213,7 @@ func (n *Nexus) CloseViewSession(sessionID string) {
 
 func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, videoCodec string, dontTrustRemoteTimestamp bool) (*ViewSession, error) {
 
-	packetizer, err := GeneratePacketizer(n.mtu, videoCodec)
+	packetizer, err := GeneratePacketizer(n.configStore.Get().MTU, videoCodec)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +233,7 @@ func (n *Nexus) NewViewSession(userID string, defaultPermission Permission, vide
 		ShouldStart: false,
 		ShouldClose: false,
 
-		audioPacketizer: rtp.NewPacketizer(n.mtu, 0, 0, &codecs.OpusPayloader{}, rtp.NewRandomSequencer(), 48000),
+		audioPacketizer: rtp.NewPacketizer(n.configStore.Get().MTU, 0, 0, &codecs.OpusPayloader{}, rtp.NewRandomSequencer(), 48000),
 		videoPacketizer: packetizer,
 	}
 
@@ -268,7 +265,7 @@ func (v *ViewSession) ConnectToNexus(n *Nexus, config ConnectionConfig, wsConn *
 			return errors.New("SDP is required for WebRTC connection")
 		}
 
-		peerConnection, err := createPeerConnection(config)
+		peerConnection, err := n.createPeerConnection(config)
 		if err != nil {
 			return fmt.Errorf("failed to create PeerConnection: %v", err)
 		}

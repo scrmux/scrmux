@@ -48,17 +48,11 @@
     }
   }
 
-  async function handlePasskeyLogin() {
+async function handlePasskeyLogin() {
     errorMsg = '';
-    if (!username.trim()) {
-      errorMsg = i18n.t('auth.passkey_username_required');
-      usernameInput?.focus();
-      return;
-    }
-
     passkeyBusy = true;
     try {
-      await loginWithPasskey(username);
+      await loginWithPasskey(username.trim());
       toast.show(i18n.t('auth.passkey_login_success'), 'success');
       redirectAfterLogin();
     } catch (err) {
@@ -85,7 +79,7 @@
         type="text"
         bind:value={username}
         autocomplete="username webauthn"
-        placeholder="输入管理员用户名"
+        placeholder={i18n.t('auth.username_required')}
         disabled={submitting || passkeyBusy}
       />
     </label>
@@ -96,7 +90,7 @@
         type="password"
         bind:value={password}
         autocomplete="current-password"
-        placeholder="输入密码"
+        placeholder={i18n.t('auth.password_required')}
         disabled={submitting || passkeyBusy}
       />
     </label>
@@ -112,7 +106,7 @@
     type="button"
     class="btn-passkey"
     disabled={!passkeySupport.supported || submitting || passkeyBusy}
-    title={passkeySupport.reason || '使用 Passkey 登录'}
+    title={passkeySupport.reason || i18n.t('auth.passkey_login_btn')}
     onclick={handlePasskeyLogin}
   >
     <span class="icon">passkey</span>

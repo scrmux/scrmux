@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"scrmux/auth"
+	"scrmux/config"
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/webservice"
@@ -93,25 +94,26 @@ func main() {
 		log.Printf("create data dir failed: %v\n", err)
 		return
 	}
-	config, err := webservice.LoadConfig(filepath.Join(DATA_DIR, "config.yml"))
-	if err != nil {
-		log.Fatalf("Failed to load config.yml: %v", err)
-	}
 	consts.DATA_DIR = DATA_DIR
-
-	log.Printf("Loading database from: %s", filepath.Join(DATA_DIR, "scrmux.db"))
 	MyDataBase, err := db.InitDB(filepath.Join(DATA_DIR, "scrmux.db"))
 	if err != nil {
 		log.Fatalf("Failed to initialize database: %v", err)
 	}
 	consts.DB = MyDataBase
 
+	cfgStore, err := config.Load(filepath.Join(DATA_DIR, "config.yml"))
+	if err != nil {
+		log.Fatalf("Failed to load config.yml: %v", err)
+	}
+	cfg := cfgStore.Get()
+	listen, domain, tlsOn := cfg.Listen, cfg.Domain, cfg.TLS
+
 	if LISTEN != "" {
-		config.Listen = LISTEN
+		listen = LISTEN
 	}
 
 	if DOMAIN != "" {
-		config.Domain = DOMAIN
+		domain = DOMAIN
 	}
 	// 判断命令行或环境变量是否显式指定了 TLS
 	tlsExplicitlySet := envTLSSet
@@ -121,22 +123,22 @@ func main() {
 		}
 	})
 	if tlsExplicitlySet {
-		config.TLS = TLS
+		tlsOn = TLS
 	}
 
-	if config.JWTSecret == "" || config.JWTSecret == "change_before_use" {
+	if cfg.JWTSecret == "" || cfg.JWTSecret == "change_before_use" {
 		fatalWithPause("JWT secret is not set or is the default value! Please set a proper JWT secret in the config.yml")
 	}
-	if !config.DisableMCP && (config.MCPSecret == "" || config.MCPSecret == "change_before_use") {
+	if !cfg.DisableMCP && (cfg.MCPSecret == "" || cfg.MCPSecret == "change_before_use") {
 		fatalWithPause("MCP secret is not set or is the default value! Please set a proper MCP secret in the config.yml")
 	}
 
-	webMaster := webservice.New(config, pub)
+	webMaster := webservice.New(cfgStore, pub)
 	log.Printf("Data directory: %s", DATA_DIR)
-	log.Printf("Listening on %s", config.Listen)
-	log.Printf("TLS enabled: %v", config.TLS)
-	log.Printf("Trusted IPs: %v", config.TrustedIPs)
-	go webMaster.Serve(config.Listen, config.TLS, config.Domain)
+	log.Printf("Listening on %s", listen)
+	log.Printf("TLS enabled: %v", tlsOn)
+	log.Printf("Trusted IPs: %v", cfg.TrustedIPs)
+	go webMaster.Serve(listen, tlsOn, domain)
 
 	<-ctx.Done()
 	log.Println("Closing...")

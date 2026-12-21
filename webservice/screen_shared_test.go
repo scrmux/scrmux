@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http/httptest"
+	"scrmux/config"
 	"scrmux/consts"
 	"scrmux/nexus"
 	"strings"
@@ -16,7 +17,7 @@ import (
 
 func TestSharedWebSocketAuthentication(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	n := nexus.NewNexus(0)
+	n := nexus.NewNexus(&config.Store{})
 	manager := &ShareManager{grants: make(map[string]*ShareGrant)}
 	wm := &WebMaster{Nexus: n, ShareManager: manager}
 	router := gin.New()

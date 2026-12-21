@@ -6,7 +6,9 @@ export type ConsoleRoute =
   | '/store'
   | '/settings/general'
   | '/settings/stream'
-  | '/settings/account';
+  | '/settings/account'
+  | '/settings/server'
+  | '/about';
 export type Route = AuthRoute | ConsoleRoute;
 
 export type ThemeMode = 'dark' | 'light' | 'system';
@@ -28,6 +30,8 @@ const CONSOLE_ROUTES: ConsoleRoute[] = [
   '/settings/general',
   '/settings/stream',
   '/settings/account',
+  '/settings/server',
+  '/about',
 ];
 
 function parseRoute(pathname: string): Route {

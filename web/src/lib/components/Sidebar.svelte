@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { slide } from 'svelte/transition';
-  import { app, type ConsoleRoute } from '../stores/app.svelte';
-  import { i18n } from '../stores/i18n.svelte';
+  import { slide } from "svelte/transition";
+  import { app, type ConsoleRoute } from "../stores/app.svelte";
+  import { i18n } from "../stores/i18n.svelte";
 
   let settingsExpanded = $state(true);
-  let isSettingsActive = $derived(app.route.startsWith('/settings/'));
+  let isSettingsActive = $derived(app.route.startsWith("/settings/"));
 
   function go(r: ConsoleRoute) {
     app.navigate(r);
@@ -20,7 +20,7 @@
   ></button>
 {/if}
 
-<aside class={['sidebar', { open: app.mobileMenuOpen }]}>
+<aside class={["sidebar", { open: app.mobileMenuOpen }]}>
   <div class="brand">
     <img src="/static/favicon/logo.svg" alt="Scrmux" class="logo" />
     <span>Scrmux</span>
@@ -28,75 +28,85 @@
 
   <nav class="nav">
     <button
-      class={['nav-item', { active: app.route === '/devices' }]}
-      onclick={() => go('/devices')}
+      class={["nav-item", { active: app.route === "/devices" }]}
+      onclick={() => go("/devices")}
     >
       <span class="icon">devices</span>
-      <span>{i18n.t('nav.devices')}</span>
+      <span>{i18n.t("nav.devices")}</span>
     </button>
 
     <button
-      class={['nav-item', { active: app.route === '/store' }]}
-      onclick={() => go('/store')}
+      class={["nav-item", { active: app.route === "/store" }]}
+      onclick={() => go("/store")}
     >
       <span class="icon">extension</span>
-      <span>{i18n.t('nav.store')}</span>
+      <span>{i18n.t("nav.store")}</span>
     </button>
 
     <div class="nav-group">
       <button
-        class={['nav-item', { active: isSettingsActive && !settingsExpanded }]}
+        class={["nav-item", { active: isSettingsActive && !settingsExpanded }]}
         onclick={() => (settingsExpanded = !settingsExpanded)}
       >
         <span class="icon">settings</span>
-        <span class="label">{i18n.t('nav.settings')}</span>
-        <span class={['icon chevron', { rotated: settingsExpanded }]}>expand_more</span>
+        <span class="label">{i18n.t("nav.settings")}</span>
+        <span class={["icon chevron", { rotated: settingsExpanded }]}>
+          expand_more
+        </span>
       </button>
 
       {#if settingsExpanded}
         <div class="sub-nav" transition:slide={{ duration: 150 }}>
           <button
-            class={['sub-item', { active: app.route === '/settings/general' }]}
-            onclick={() => go('/settings/general')}
+            class={["sub-item", { active: app.route === "/settings/general" }]}
+            onclick={() => go("/settings/general")}
           >
-            {i18n.t('nav.settings_general')}
+            {i18n.t("nav.settings_general")}
           </button>
           <button
-            class={['sub-item', { active: app.route === '/settings/stream' }]}
-            onclick={() => go('/settings/stream')}
+            class={["sub-item", { active: app.route === "/settings/stream" }]}
+            onclick={() => go("/settings/stream")}
           >
-            {i18n.t('nav.settings_stream')}
+            {i18n.t("nav.settings_stream")}
           </button>
           {#if app.canManageAccount}
             <button
-              class={['sub-item', { active: app.route === '/settings/account' }]}
-              onclick={() => go('/settings/account')}
+              class={[
+                "sub-item",
+                { active: app.route === "/settings/account" },
+              ]}
+              onclick={() => go("/settings/account")}
             >
-              {i18n.t('nav.settings_account')}
+              {i18n.t("nav.settings_account")}
+            </button>
+            <button
+              type="button"
+              class={["sub-item", { active: app.route === "/settings/server" }]}
+              onclick={() => go("/settings/server")}
+            >
+              {i18n.t("nav.settings_server")}
             </button>
           {/if}
         </div>
       {/if}
     </div>
+
+    <button
+      type="button"
+      class={["nav-item", { active: app.route === "/about" }]}
+      onclick={() => go("/about")}
+    >
+      <span class="icon">info</span>
+      <span>{i18n.t("nav.about")}</span>
+    </button>
   </nav>
 
   <footer class="sidebar-footer">
     {#if app.canManageAccount}
       <button class="nav-item logout" onclick={() => app.logout()}>
         <span class="icon">logout</span>
-        <span>{i18n.t('nav.logout')}</span>
+        <span>{i18n.t("nav.logout")}</span>
       </button>
-    {/if}
-    {#if app.bootstrap.version}
-      <div class="meta">
-        <span>{app.bootstrap.version}</span>
-        {#if app.bootstrap.commit}
-          <span>·</span>
-          <span>{app.bootstrap.commit.slice(0, 7)}</span>
-        {/if}
-        <span>·</span>
-        <a href="https://github.com/huonwe/scrmux" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </div>
     {/if}
   </footer>
 </aside>
@@ -125,7 +135,10 @@
     font-weight: 600;
   }
 
-  .logo { width: 26px; height: 26px; }
+  .logo {
+    width: 26px;
+    height: 26px;
+  }
 
   .nav {
     flex: 1;
@@ -144,14 +157,32 @@
     border-radius: var(--radius-md);
     font-size: 14px;
     color: var(--text-secondary);
-    transition: background-color 0.15s, color 0.15s;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
 
-    &:hover { background: var(--bg-hover); color: var(--text-primary); }
-    &.active { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    &.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 500;
+    }
   }
 
-  .label { flex: 1; text-align: left; }
-  .chevron { font-size: 18px; transition: transform 0.15s; &.rotated { transform: rotate(180deg); } }
+  .label {
+    flex: 1;
+    text-align: left;
+  }
+  .chevron {
+    font-size: 18px;
+    transition: transform 0.15s;
+    &.rotated {
+      transform: rotate(180deg);
+    }
+  }
 
   .sub-nav {
     display: flex;
@@ -167,8 +198,15 @@
     font-size: 13px;
     color: var(--text-secondary);
 
-    &:hover { background: var(--bg-hover); color: var(--text-primary); }
-    &.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    &.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
   }
 
   .sidebar-footer {
@@ -179,18 +217,9 @@
     gap: 8px;
   }
 
-  .meta {
-    display: flex;
-    gap: 6px;
-    padding: 0 12px;
-    font-size: 11px;
-    font-family: ui-monospace, SFMono-Regular, monospace;
-    color: var(--text-muted);
-
-    a { color: inherit; text-decoration: none; &:hover { color: var(--text-primary); } }
+  .backdrop {
+    display: none;
   }
-
-  .backdrop { display: none; }
 
   @media (max-width: 768px) {
     .sidebar {
@@ -198,7 +227,9 @@
       left: 0;
       transform: translateX(-100%);
       transition: transform 0.2s ease;
-      &.open { transform: translateX(0); }
+      &.open {
+        transform: translateX(0);
+      }
     }
     .backdrop {
       display: block;

@@ -14,20 +14,50 @@ async function fetchJson(url) {
 
 let locales = FALLBACK_LOCALES;
 try {
-  locales = await fetchJson('/static/locales/index.json');
+  const data = await fetchJson('/static/locales/index.json');
+  if (Array.isArray(data) && data.length > 0) locales = data;
 } catch {
   // use fallback list
 }
-
 const supportedCodes = locales.map((l) => l.code);
 
-function pickInitialLang() {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored && supportedCodes.includes(stored)) return stored;
-  const browser = (navigator.language || '').slice(0, 2);
-  return supportedCodes.includes(browser) ? browser : 'en';
+function matchLocale(raw, supported) {
+  const normalized = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+  if (!normalized) return null;
+
+  const exact = supported.find((c) => c.toLowerCase() === normalized);
+  if (exact) return exact;
+
+  // 若不希望繁体系统匹配到简体 zh，取消下面注释：
+  // if (/^zh-(tw|hk|mo|hant)/.test(normalized)) return null;
+
+  const base = normalized.split('-')[0];
+  return supported.find((c) => c.toLowerCase() === base) || null;
 }
 
+function pickInitialLang() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const matched = matchLocale(stored, supportedCodes);
+      if (matched) return matched;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const candidates = navigator.languages?.length
+    ? navigator.languages
+    : navigator.language
+      ? [navigator.language]
+      : [];
+  for (const tag of candidates) {
+    const matched = matchLocale(tag, supportedCodes);
+    if (matched) return matched;
+  }
+
+  return supportedCodes.includes('en') ? 'en' : (supportedCodes[0] || 'en');
+}
 const dictCache = new Map();
 
 async function ensureDict(code) {
@@ -50,7 +80,11 @@ class I18n {
     if (!supportedCodes.includes(lang)) return;
     await ensureDict(lang);
     this.lang = lang;
-    localStorage.setItem(STORAGE_KEY, lang);
+    try {
+      localStorage.setItem(STORAGE_KEY, lang);
+    } catch {
+      // ignore storage errors
+    }
     this.apply();
   }
 
@@ -90,8 +124,10 @@ class I18n {
 export const i18n = new I18n();
 export default i18n;
 
-// 模块解析阶段并行加载英文兜底 + 当前语种
-await Promise.all([ensureDict('en'), ensureDict(i18n.lang)]);
+// 模块解析阶段并行加载英文兜底 + 当前语种（初始为 en 时只请求一次）
+const enPromise = ensureDict('en');
+const curPromise = i18n.lang === 'en' ? enPromise : ensureDict(i18n.lang);
+await Promise.all([enPromise, curPromise]);
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => i18n.apply());

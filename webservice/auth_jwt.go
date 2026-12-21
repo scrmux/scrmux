@@ -81,7 +81,7 @@ func (wm *WebMaster) HybridAuthMiddleware() gin.HandlerFunc {
 		if err != nil || claims.Role != "admin" {
 			accept := c.GetHeader("Accept")
 			if strings.Contains(accept, "text/html") {
-				if wm.pin != "" && wm.isTrustedIP(c.ClientIP()) {
+				if wm.configStore.Get().PIN != "" && wm.isTrustedIP(c.ClientIP()) {
 					c.Redirect(http.StatusFound, "/unlock")
 				} else {
 					c.Redirect(http.StatusFound, "/login")
@@ -112,7 +112,7 @@ func (wm *WebMaster) isTrustedIP(ip string) bool {
 	if host == nil {
 		return false
 	}
-	for _, source := range wm.trustedIPs {
+	for _, source := range wm.configStore.Get().TrustedProxies {
 		source = strings.TrimSpace(source)
 		if source == "" {
 			continue

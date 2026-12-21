@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"scrmux/config"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -16,14 +17,14 @@ func newTestUnlockRouter(t *testing.T, proxies, trustedIPs []string) (*WebMaster
 	gin.SetMode(gin.TestMode)
 
 	wm := &WebMaster{
-		pin:                  "482916",
-		trustedIPs:           trustedIPs,
 		UnlockAttemptRecords: make(map[string]UnlockAttemptRecord),
 		jwtSecret:            []byte("test-secret-0123456789"),
-		config: WebMasterConfig{
-			TrustedProxies: proxies,
-		},
+		configStore:          &config.Store{},
 	}
+	wm.configStore.Dummy(config.Config{
+		PIN:            "482916",
+		TrustedProxies: proxies,
+	})
 
 	r := gin.New()
 	if err := wm.configureTrustedProxies(r); err != nil {
@@ -141,8 +142,9 @@ func TestConfigureTrustedProxiesRejectsWildcard(t *testing.T) {
 	for _, entry := range invalid {
 		t.Run(entry, func(t *testing.T) {
 			wm := &WebMaster{
-				config: WebMasterConfig{TrustedProxies: []string{entry}},
+				configStore: &config.Store{},
 			}
+			wm.configStore.Dummy(config.Config{TrustedProxies: []string{entry}})
 			r := gin.New()
 			if err := wm.configureTrustedProxies(r); err == nil {
 				t.Fatalf("expected error for %q, got nil", entry)

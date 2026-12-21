@@ -13,6 +13,7 @@ import (
 
 	"scrmux/auth"
 	appauth "scrmux/auth"
+	"scrmux/config"
 	"scrmux/consts"
 	db "scrmux/database"
 	"scrmux/nexus"
@@ -26,8 +27,6 @@ type WebMaster struct {
 	ShareManager *ShareManager
 	MCPManager   *scrmcp.MCPManager
 
-	pin                  string
-	trustedIPs           []string
 	trustedProxyPrefixes []netip.Prefix
 	globalUnlockFailures []time.Time
 	globalLockUntil      time.Time
@@ -38,7 +37,7 @@ type WebMaster struct {
 	authService          *appauth.Service
 	authMu               sync.Mutex
 
-	config              WebMasterConfig
+	configStore         *config.Store
 	router              *gin.Engine
 	devicesConnected    map[string]db.DeviceInfo
 	devicesDiscovered   map[string]db.DeviceInfo
@@ -47,21 +46,19 @@ type WebMaster struct {
 	staticFS            fs.FS
 }
 
-func New(config WebMasterConfig, staticFS fs.FS) *WebMaster {
-	n := nexus.NewNexus(config.MTU)
+func New(cfgStore *config.Store, staticFS fs.FS) *WebMaster {
+	n := nexus.NewNexus(cfgStore)
 	wm := &WebMaster{
-		config:               config,
+		configStore:          cfgStore,
 		devicesDiscovered:    make(map[string]db.DeviceInfo),
 		staticFS:             staticFS,
 		UnlockAttemptRecords: make(map[string]UnlockAttemptRecord),
-		pin:                  config.PIN,
-		trustedIPs:           append([]string(nil), config.TrustedIPs...),
-		authService:          auth.NewService(config.JWTSecret),
+		authService:          auth.NewService(cfgStore.Get().JWTSecret),
 		Nexus:                n,
 		ShareManager:         NewShareManager(),
 		MCPManager:           scrmcp.NewMCPServer(n),
 	}
-	secret := config.JWTSecret
+	secret := cfgStore.Get().JWTSecret
 	if secret == "" {
 		secret = time.Now().String()
 	}
@@ -131,7 +128,7 @@ func (wm *WebMaster) registerStaticRoutes(r *gin.Engine) {
 // 公开页面、分享入口、外部 MCP 与登录/初始化 API（无 HybridAuthMiddleware）
 func (wm *WebMaster) registerPublicRoutes(r *gin.Engine) {
 	// Auth SPA 入口
-	r.GET("/setup", wm.handleSetupUI)
+	r.GET("/setup", wm.serveConsoleIndex)
 	r.GET("/unlock", wm.serveConsoleIndex)
 	r.GET("/login", wm.serveConsoleIndex)
 
@@ -145,12 +142,7 @@ func (wm *WebMaster) registerPublicRoutes(r *gin.Engine) {
 	}
 
 	// 独立 MCP 入口（使用 mcpAuthMiddleware）
-	if !wm.config.DisableMCP && !consts.DEMO_MODE {
-		log.Println("MCP available at /mcp")
-		r.Any("/mcp", wm.mcpAuthMiddleware(), gin.WrapH(wm.MCPManager.HttpHandler))
-	} else {
-		log.Println("MCP is disabled")
-	}
+	r.Any("/mcp", wm.mcpAuthMiddleware(), gin.WrapH(wm.MCPManager.HttpHandler))
 
 	// 公开认证 API
 	publicAPI := r.Group("/api")
@@ -210,6 +202,12 @@ func (wm *WebMaster) registerAPIRoutes(api *gin.RouterGroup) {
 
 	if consts.DEMO_MODE {
 		return
+	}
+	serverCfg := api.Group("/config", wm.denyPINLogin())
+	{
+		serverCfg.GET("", wm.handleGetConfig)
+		serverCfg.POST("", wm.handleUpdateConfig)
+		serverCfg.POST("/mcp-secret/rotate", wm.handleRotateMCPSecret)
 	}
 
 	api.GET("/auth/status", wm.handleAuthStatus)

@@ -19,7 +19,7 @@ export function checkPasskeySupport(): PasskeySupport {
 
   return {
     supported: false,
-    reason: 'Passkey 需要通过 HTTPS 域名访问，且使用支持 WebAuthn 的浏览器',
+    reason: 'Passkey needs HTTPS, a valid domain, and a WebAuthn-supporting browser',
   };
 }
 
@@ -44,14 +44,12 @@ export function base64UrlDecode(str: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-export async function loginWithPasskey(username: string): Promise<void> {
-  const trimmed = username.trim();
-  if (!trimmed) throw new Error('请先输入用户名');
-
+export async function loginWithPasskey(username?: string): Promise<void> {
+  const trimmed = (username || '').trim();
   const beginRes = await fetch('/api/passkey/login/begin', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: trimmed }),
+    body: JSON.stringify(trimmed ? { username: trimmed } : {}),
   });
   const beginBody = await readResponseBody(beginRes);
   if (!beginRes.ok || !beginBody.json?.publicKey) {
@@ -61,10 +59,10 @@ export async function loginWithPasskey(username: string): Promise<void> {
   const rawPk = beginBody.json.publicKey as Record<string, unknown>;
   const allowCredentials = Array.isArray(rawPk.allowCredentials)
     ? (rawPk.allowCredentials as Array<Record<string, unknown>>).map((cred) => ({
-        ...cred,
-        type: 'public-key' as const,
-        id: base64UrlDecode(String(cred.id)),
-      }))
+      ...cred,
+      type: 'public-key' as const,
+      id: base64UrlDecode(String(cred.id)),
+    }))
     : undefined;
 
   const publicKey: PublicKeyCredentialRequestOptions = {
@@ -121,10 +119,10 @@ export async function registerPasskey(name: string): Promise<void> {
   const rawUser = rawPk.user as Record<string, unknown>;
   const excludeCredentials = Array.isArray(rawPk.excludeCredentials)
     ? (rawPk.excludeCredentials as Array<Record<string, unknown>>).map((cred) => ({
-        ...cred,
-        type: 'public-key' as const,
-        id: base64UrlDecode(String(cred.id)),
-      }))
+      ...cred,
+      type: 'public-key' as const,
+      id: base64UrlDecode(String(cred.id)),
+    }))
     : undefined;
 
   const publicKey: PublicKeyCredentialCreationOptions = {

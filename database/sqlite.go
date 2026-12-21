@@ -3,12 +3,14 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"net/netip"
 
 	_ "modernc.org/sqlite"
 )
 
 func InitDB(dbPath string) (*sql.DB, error) {
+	log.Printf("Loading database from: %s", dbPath)
 	// _pragma=journal_mode(WAL) 提升并发性能；_pragma=busy_timeout(5000) 避免锁冲突
 	dsn := dbPath + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)"
 	db, err := sql.Open("sqlite", dsn)

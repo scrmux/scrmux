@@ -62,6 +62,7 @@ func (wm *WebMaster) recordGlobalUnlockFailureLocked(now time.Time) bool {
 
 func (wm *WebMaster) handleUnlock(c *gin.Context) {
 	sIP, ok := wm.resolveUnlockClientIP(c)
+	pin := wm.configStore.Get().PIN
 	if !ok || !wm.isTrustedIP(sIP) {
 		c.JSON(http.StatusForbidden, gin.H{"result": "error", "message": "PIN login is only available from trusted IPs"})
 		return
@@ -79,7 +80,7 @@ func (wm *WebMaster) handleUnlock(c *gin.Context) {
 	wm.pinMu.Lock()
 	defer wm.pinMu.Unlock()
 
-	if wm.pin == "" {
+	if pin == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"result": "error", "message": "PIN login is not enabled"})
 		return
 	}
@@ -116,7 +117,7 @@ func (wm *WebMaster) handleUnlock(c *gin.Context) {
 	}
 
 	// 3. 常量时间比对 PIN，防时序攻击
-	if subtle.ConstantTimeCompare([]byte(req.PIN), []byte(wm.pin)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(req.PIN), []byte(pin)) != 1 {
 		record.Attempts++
 		record.LastAttempt = now
 		if record.Attempts >= maxUnlockAttempts {
