@@ -1,7 +1,9 @@
 package webservice
 
 import (
+	"context"
 	"crypto/tls"
+	"errors"
 	"io/fs"
 	"log"
 	"mime"
@@ -26,6 +28,10 @@ type WebMaster struct {
 	Nexus        *nexus.Nexus
 	ShareManager *ShareManager
 	MCPManager   *scrmcp.MCPManager
+
+	serverMu   sync.Mutex
+	httpServer *http.Server
+	closed     bool
 
 	trustedProxyPrefixes []netip.Prefix
 	globalUnlockFailures []time.Time
@@ -262,38 +268,64 @@ func (wm *WebMaster) registerAPIRoutes(api *gin.RouterGroup) {
 	}
 }
 
-func (wm *WebMaster) Serve(listen string, tls_on bool, tls_hostname string) {
+func (wm *WebMaster) Serve(listen string, tlsOn bool, tlsHostname string) {
 	wm.setRouter()
-	if tls_on {
-		cert, err := loadOrGenerateCert(tls_hostname)
-		if err != nil {
-			log.Fatalf("Failed to generate or load TLS certificate: %v", err)
+	srv := &http.Server{
+		Addr:              listen,
+		Handler:           wm.router,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	wm.serverMu.Lock()
+	if wm.closed {
+		wm.serverMu.Unlock()
+		return
+	}
+	wm.httpServer = srv
+	wm.serverMu.Unlock()
+
+	var err error
+	if tlsOn {
+		cert, certErr := loadOrGenerateCert(tlsHostname)
+		if certErr != nil {
+			log.Fatalf("Failed to generate or load TLS certificate: %v", certErr)
 		}
-		srv := &http.Server{
-			Addr:    listen,
-			Handler: wm.router,
-			TLSConfig: &tls.Config{
-				Certificates: []tls.Certificate{cert},
-			},
+		srv.TLSConfig = &tls.Config{
+			MinVersion:   tls.VersionTLS12,
+			Certificates: []tls.Certificate{cert},
 		}
 		err = srv.ListenAndServeTLS("", "")
-		if err != nil {
-			log.Fatalf("Failed to start server: %v", err)
-		}
-		return
 	} else {
 		log.Printf("Starting server without TLS on %s", listen)
-		err := http.ListenAndServe(listen, wm.router)
-		if err != nil {
-			log.Fatalf("Failed to start server: %v", err)
-		}
+		err = srv.ListenAndServe()
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatalf("Failed to start server: %v", err)
 	}
 }
 
 func (wm *WebMaster) Close() {
-	nexus := wm.Nexus
-	if nexus != nil {
-		_ = nexus.Close()
-		wm.Nexus = nil
+	wm.serverMu.Lock()
+	if wm.closed {
+		wm.serverMu.Unlock()
+		return
+	}
+	wm.closed = true
+	srv := wm.httpServer
+	wm.httpServer = nil
+	wm.serverMu.Unlock()
+
+	if srv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(ctx); err != nil {
+			log.Printf("HTTP server graceful shutdown failed, forcing close: %v", err)
+			_ = srv.Close()
+		}
+	}
+
+	if wm.Nexus != nil {
+		if err := wm.Nexus.Close(); err != nil {
+			log.Printf("Failed to close Nexus: %v", err)
+		}
 	}
 }
