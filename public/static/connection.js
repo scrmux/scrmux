@@ -1,13 +1,10 @@
 // connection.js
 import { ShowToast, getRemoteCanvas } from '/static/screen.js';
 import { i18n } from '/static/i18n.js';
-import { getSetting } from '/static/global-settings.js';
 import { HandleBinaryData } from './connection-handle-msg.js'
 import { SetupWebSocketTransport } from './connection-websocket.js'
 import { SetupLocal, SetRemoteDescription, SendDataChannelPacket } from './connection-webrtc.js';
 import { initAudioPipeline, syncAudioWithStreamWorker } from '/static/connection-audio.js';
-// import { SyncWebSRWithStreamWorker } from '/static/connection-superresolution.js';
-// import { SyncOCRWithStreamWorker, SyncOverlayPosition } from '/static/connection-translate.js';
 
 import { Capability } from './sdk/capability.js';
 import { pluginManager } from './sdk/plugin-manager.js';
@@ -119,14 +116,11 @@ export function StreamWorker() {
     return streamWorker;
 }
 
-// export function CanControl() {
-
-// }
 
 export async function StartSession() {
     console.log(sessionConfig);
-    if (!sessionConfig.device_uuid) {
-        console.error("No device configuration found. Please set up the device configuration in the console.");
+    if (!sessionConfig.device_uuid || !sessionConfig.protocol_transport || !sessionConfig.video_codec || !sessionConfig.audio_codec) {
+        console.error("Not enough device configuration found. Please set up the device configuration in the console.");
         ShowToast(i18n.t('error_no_device_config'), 3000);
         pluginManager.setSessionState('no-signal', {
             reason: 'config-error',
@@ -164,11 +158,13 @@ export async function StartSession() {
             extra.sdp = localSDP;
             if (sessionConfig.av_sync) extra.av_sync = sessionConfig.av_sync;
         }
+        let dont_trust_remote_timestamp = false;
+        if (sessionConfig.dont_trust_remote_timestamp == "true" || sessionConfig.dont_trust_remote_timestamp === true) dont_trust_remote_timestamp = true;
         const connectionConfig = {
             protocol_transport: sessionConfig.protocol_transport,
-            video_codec: sessionConfig.video_codec || getSetting('video_codec'),
-            audio_codec: sessionConfig.audio_codec || getSetting('audio_codec'),
-            dont_trust_remote_timestamp: sessionConfig.dont_trust_remote_timestamp,
+            video_codec: sessionConfig.video_codec,
+            audio_codec: sessionConfig.audio_codec,
+            dont_trust_remote_timestamp: dont_trust_remote_timestamp,
             remote_uuid: sessionConfig.device_uuid,
             extra
         };

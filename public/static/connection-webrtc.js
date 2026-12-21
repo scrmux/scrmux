@@ -1,6 +1,4 @@
-import { ShowToast, getRemoteCanvas } from '/static/screen.js';
-import { getSetting } from '/static/global-settings.js';
-import { StreamWorker, GetSessionConfigValue } from './connection.js';
+import { StreamWorker } from './connection.js';
 import { HandleBinaryData } from './connection-handle-msg.js';
 
 let peerConnection;

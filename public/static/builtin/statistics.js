@@ -104,7 +104,6 @@ export default definePlugin({
             const totalRtt = nexusRtt !== null && remoteRtt !== null ? nexusRtt + remoteRtt : null;
             const codec =
                 ctx.session.getConfigValue('video_codec') ||
-                ctx.session.getSetting?.('video_codec') ||
                 '—';
 
             panel.textContent = [
