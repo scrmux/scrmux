@@ -168,18 +168,21 @@ export async function StartSession() {
             protocol_transport: sessionConfig.protocol_transport,
             video_codec: sessionConfig.video_codec || getSetting('video_codec'),
             audio_codec: sessionConfig.audio_codec || getSetting('audio_codec'),
+            dont_trust_remote_timestamp: sessionConfig.dont_trust_remote_timestamp,
             remote_uuid: sessionConfig.device_uuid,
             extra
         };
         console.log("Connection config:", connectionConfig);
         wsConnection.send(JSON.stringify(connectionConfig));
-        delete sessionConfig.protocol_transport;
-        delete sessionConfig.device_uuid;
-        delete sessionConfig.extra;
-        delete sessionConfig.dont_trust_remote_timestamp;
-        delete sessionConfig.av_sync;
-        console.log("remote config:", sessionConfig);
-        wsConnection.send(JSON.stringify(sessionConfig));
+
+        let remoteConfig = { ...sessionConfig };
+        delete remoteConfig.protocol_transport;
+        delete remoteConfig.device_uuid;
+        delete remoteConfig.extra;
+        delete remoteConfig.dont_trust_remote_timestamp;
+        delete remoteConfig.av_sync;
+        console.log("remote config:", remoteConfig);
+        wsConnection.send(JSON.stringify(remoteConfig));
         wsConnection.binaryType = "arraybuffer";
         wsConnection.onmessage = handleNexusHandshake;
         initializeStreamWorker();
