@@ -3,6 +3,7 @@
   import PluginIcon from './PluginIcon.svelte';
   import { pluginsStore } from '../stores/plugins.svelte';
   import type { PluginManifest } from '../types/plugin';
+  import {i18n} from '../stores/i18n.svelte';
 
   let {
     plugin,
@@ -26,7 +27,7 @@
   const platforms = $derived(plugin?.match?.platforms || []);
 </script>
 
-<Modal open={Boolean(plugin)} title={plugin?.name || '插件详情'} width="560px" {onClose}>
+<Modal open={Boolean(plugin)} title={plugin?.name || i18n.t('store.detail_title')} width="560px" {onClose}>
   {#if plugin}
     <div class="detail">
       <div class="hero">
@@ -58,8 +59,8 @@
         <div class={['compat-banner', compat.level]}>
           <span class="icon">{compat.level === 'err' ? 'error' : 'warning'}</span>
           <span>
-            SDK 版本差异：插件针对 v{compat.pluginVersion} 构建，当前宿主为 v{compat.hostVersion}
-            {compat.level === 'err' ? '（可能存在不兼容风险）' : '（通常向下兼容）'}
+            SDK Difference: Plugin built for v{compat.pluginVersion}, current host is v{compat.hostVersion}
+            {compat.level === 'err' ? '(Potential compatibility risk)' : '(Generally backward compatible)'}
           </span>
         </div>
       {/if}
@@ -79,7 +80,7 @@
       <section class="perm-section">
         <h4>声明权限 ({permissions.length})</h4>
         {#if permissions.length === 0}
-          <p class="muted">此插件未声明任何敏感权限。</p>
+          <p class="muted">{i18n.t('store.no_permissions')}</p>
         {:else}
           <div class="perm-list">
             {#each permissions as perm (perm.id)}
@@ -87,7 +88,7 @@
                 <div class="perm-head">
                   <span class="perm-name">{perm.label}</span>
                   <span class={['risk', perm.level]}>
-                    {perm.level === 'high' ? '高权限' : perm.level === 'warn' ? '常规权限' : '基础权限'}
+                    {perm.level === 'high' ? i18n.t('store.risk_high') : perm.level === 'warn' ? i18n.t('store.risk_medium') : i18n.t('store.risk_low')}
                   </span>
                 </div>
                 <p class="perm-desc">{perm.desc}</p>
@@ -100,10 +101,10 @@
       {#if plugin.homepage || plugin.repository}
         <div class="links">
           {#if plugin.homepage}
-            <a href={plugin.homepage} target="_blank" rel="noopener noreferrer">项目主页 ↗</a>
+            <a href={plugin.homepage} target="_blank" rel="noopener noreferrer">{i18n.t('store.homepage')} ↗</a>
           {/if}
           {#if plugin.repository}
-            <a href={plugin.repository} target="_blank" rel="noopener noreferrer">源码仓库 ↗</a>
+            <a href={plugin.repository} target="_blank" rel="noopener noreferrer">{i18n.t('store.repository')} ↗</a>
           {/if}
         </div>
       {/if}
@@ -123,7 +124,7 @@
               onOpenSettings(id);
             }}
           >
-            配置参数
+            {i18n.t('store.configure_params_btn')}
           </button>
         {/if}
         {#if updateTarget}
@@ -132,13 +133,13 @@
             class="btn-primary"
             onclick={() => pluginsStore.updatePlugin(plugin.id)}
           >
-            更新至 v{updateTarget.version}
+            {i18n.t('store.update_to')} v{updateTarget.version}
           </button>
         {:else}
-          <button type="button" class="btn-secondary" onclick={onClose}>关闭</button>
+          <button type="button" class="btn-secondary" onclick={onClose}>{i18n.t('common.close')}</button>
         {/if}
       {:else}
-        <button type="button" class="btn-secondary" onclick={onClose}>取消</button>
+        <button type="button" class="btn-secondary" onclick={onClose}>{i18n.t('common.cancel')}</button>
         <button
           type="button"
           class="btn-primary"
@@ -147,7 +148,7 @@
             onClose();
           }}
         >
-          安装插件
+          {i18n.t('store.install_btn')}
         </button>
       {/if}
     {/if}

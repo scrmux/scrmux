@@ -2,6 +2,7 @@
   import AuthLayout from './AuthLayout.svelte';
   import { setupAdminApi } from '../../lib/api/auth';
   import { toast } from '../../lib/stores/toast.svelte';
+  import { i18n } from '../../lib/stores/i18n.svelte';
 
   let username = $state('admin');
   let password = $state('');
@@ -20,28 +21,28 @@
 
     const trimmedUser = username.trim();
     if (!trimmedUser) {
-      errorMsg = '请输入管理员用户名';
+      errorMsg = i18n.t('auth.username_required');
       return;
     }
     if (password.length < 8) {
-      errorMsg = '密码长度不能少于 8 位';
+      errorMsg = i18n.t('auth.password_too_short');
       return;
     }
     if (password !== confirmPassword) {
-      errorMsg = '两次输入的密码不一致';
+      errorMsg = i18n.t('auth.password_mismatch');
       return;
     }
 
     submitting = true;
     try {
       await setupAdminApi(trimmedUser, password);
-      toast.show('初始化成功，请登录', 'success');
+      toast.show(i18n.t('auth.setup_success'), 'success');
       window.location.replace('/login');
     } catch (err) {
       const status = (err as { status?: number })?.status;
-      errorMsg = err instanceof Error ? err.message : '初始化失败';
+      errorMsg = err instanceof Error ? err.message : i18n.t('auth.setup_failed');
       if (status === 409) {
-        toast.show('系统已完成初始化，正在前往登录页');
+        toast.show(i18n.t('auth.already_initialized'));
         setTimeout(() => window.location.replace('/login'), 1200);
       }
     } finally {
@@ -50,7 +51,7 @@
   }
 </script>
 
-<AuthLayout title="初始化管理员账户" subtitle="首次使用 Scrmux，请创建唯一管理员账号">
+<AuthLayout title={i18n.t('auth.setup_title')} subtitle={i18n.t('auth.setup_subtitle')}>
   <form class="form" onsubmit={handleSubmit}>
     {#if errorMsg}
       <div class="alert" role="alert">
@@ -60,7 +61,7 @@
     {/if}
 
     <label class="field">
-      <span>用户名</span>
+      <span>{i18n.t('auth.username')}</span>
       <input
         bind:this={usernameInput}
         type="text"
@@ -72,7 +73,7 @@
     </label>
 
     <label class="field">
-      <span>密码（至少 8 位）</span>
+      <span>{i18n.t('auth.password_min_8')}</span>
       <input
         type="password"
         bind:value={password}
@@ -83,7 +84,7 @@
     </label>
 
     <label class="field">
-      <span>确认密码</span>
+      <span>{i18n.t('auth.confirm_password')}</span>
       <input
         type="password"
         bind:value={confirmPassword}
@@ -94,7 +95,7 @@
     </label>
 
     <button type="submit" class="btn-primary" disabled={submitting}>
-      {submitting ? '创建中...' : '创建管理员账户'}
+      {submitting ? i18n.t('common.creating') : i18n.t('auth.setup_submit')}
     </button>
   </form>
 </AuthLayout>

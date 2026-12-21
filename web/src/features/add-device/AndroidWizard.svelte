@@ -12,6 +12,7 @@
   import { devicesStore } from '../../lib/stores/devices.svelte';
   import { toast } from '../../lib/stores/toast.svelte';
   import type { Device } from '../../lib/types/device';
+  import { i18n } from '../../lib/stores/i18n.svelte';
 
   let {
     onClose,
@@ -103,11 +104,11 @@
 
     (async () => {
       try {
-        qrStatus = '正在生成配对二维码...';
+        qrStatus = i18n.t('wizard.android_qr_generating');
         const challenge = await createAndroidQRApi(ctrl.signal);
         if (!active) return;
         qrChallenge = challenge;
-        qrStatus = '请用手机「无线调试 → 使用二维码配对」扫描';
+        qrStatus = i18n.t('wizard.android_qr_scan_hint');
 
         const poll = async () => {
           if (!active) return;
@@ -119,7 +120,7 @@
               (s) => s.name === challenge.service || s.name.includes(challenge.service)
             );
             if (match && match.ip && match.port) {
-              qrStatus = `已发现 ${match.ip}:${match.port}，正在完成配对...`;
+              qrStatus = i18n.t('wizard.android_qr_found');
               await pairAndroidQRApi(
                 {
                   device_ip: match.ip,
@@ -142,7 +143,7 @@
         timer = window.setTimeout(poll, 1800);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
-          qrStatus = err instanceof Error ? err.message : '二维码生成失败';
+          qrStatus = err instanceof Error ? err.message : i18n.t('wizard.android_qr_failed');
         }
       }
     })();
@@ -158,7 +159,7 @@
     pairedIPs = [...new Set(ips.filter(Boolean))];
     manualConnIp = pairedIPs[0] || '';
     qrOpen = false;
-    toast.show('配对成功，请继续连接无线调试', 'success');
+    toast.show(i18n.t('wizard.android_pair_success'), 'success');
     step = 'connect';
   }
 
@@ -166,11 +167,11 @@
     errorMsg = '';
     const cleanedCode = pairCode.trim();
     if (!/^\d{6}$/.test(cleanedCode)) {
-      errorMsg = '请输入 6 位数字配对码';
+      errorMsg = i18n.t('wizard.android_pair_code_invalid');
       return;
     }
     if (!ip.trim() || !port) {
-      errorMsg = '请填写有效的 IP 与端口';
+      errorMsg = i18n.t('wizard.invalid_ip_port');
       return;
     }
 
@@ -184,7 +185,7 @@
       });
       onPairSuccess([ip.trim(), ...(addresses || [])]);
     } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '配对失败';
+      errorMsg = err instanceof Error ? err.message : i18n.t('wizard.pair_failed');
     } finally {
       pairing = false;
     }
@@ -193,7 +194,7 @@
   async function submitConnect(ip: string, port: number, addresses?: string[]) {
     errorMsg = '';
     if (!ip.trim() || !port) {
-      errorMsg = '请填写有效的设备 IP 与调试端口';
+      errorMsg = i18n.t('wizard.invalid_ip_port');
       return;
     }
 
@@ -213,10 +214,10 @@
             (targetIps.includes(d.device_ip || '') ||
               d.device_id === `${ip.trim()}:${port}`)
         ) || null;
-      toast.show('Android 设备已连接', 'success');
+      toast.show(i18n.t('wizard.android_connected'), 'success');
       step = 'done';
     } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '连接失败';
+      errorMsg = err instanceof Error ? err.message : i18n.t('wizard.connection_failed');
     } finally {
       connecting = false;
     }
@@ -242,17 +243,17 @@
   {#if step === 'pair'}
     <div class="stage" in:fly={{ x: 16, duration: 150 }}>
       <div class="stage-head">
-        <p class="hint">在手机「无线调试 → 使用配对码配对」打开配对页，选择发现的服务输入 6 位码，或使用二维码。</p>
-        <button type="button" class="btn-icon" onclick={() => runDiscover()} disabled={scanning} title="重新扫描">
+        <p class="hint">{i18n.t('wizard.android_pair_hint')}</p>
+        <button type="button" class="btn-icon" onclick={() => runDiscover()} disabled={scanning} title={i18n.t('common.rescan')}>
           <span class={['icon', { spin: scanning }]}>refresh</span>
         </button>
       </div>
 
       <div class="service-box">
         {#if scanning && pairingServices.length === 0}
-          <p class="empty">正在扫描局域网配对服务...</p>
+          <p class="empty">{i18n.t('wizard.android_scanning_pair')}</p>
         {:else if pairingServices.length === 0}
-          <p class="empty">未发现配对服务。请在手机打开配对码页面后刷新，或使用下方二维码/手动输入。</p>
+          <p class="empty">{i18n.t('wizard.android_no_pair_service')}</p>
         {:else}
           {#each pairingServices as svc (serviceKey(svc))}
             {const key = $derived(serviceKey(svc))}
@@ -268,7 +269,7 @@
                     type="text"
                     inputmode="numeric"
                     maxlength={6}
-                    placeholder="6 位配对码"
+                    placeholder={i18n.t('wizard.android_pair_code')}
                     bind:value={pairCode}
                   />
                   <button
@@ -277,7 +278,7 @@
                     disabled={pairing}
                     onclick={() => submitCodePair(svc.ip, svc.port, svc.addresses)}
                   >
-                    {pairing ? '配对中...' : '配对'}
+                    {pairing ? i18n.t('wizard.pairing') : i18n.t('wizard.pair_btn')}
                   </button>
                 </div>
               {/if}
@@ -310,16 +311,16 @@
         </button>
         {#if manualPairOpen}
           <div class="acc-body manual-grid" transition:slide={{ duration: 150 }}>
-            <input type="text" placeholder="设备 IP，如 192.168.1.10" bind:value={manualPairIp} />
-            <input type="number" placeholder="配对端口" bind:value={manualPairPort} />
-            <input type="text" inputmode="numeric" maxlength={6} placeholder="6 位配对码" bind:value={pairCode} />
+            <input type="text" placeholder={i18n.t('wizard.device_ip_example')} bind:value={manualPairIp} />
+            <input type="number" placeholder={i18n.t('wizard.android_pair_port')} bind:value={manualPairPort} />
+            <input type="text" inputmode="numeric" maxlength={6} placeholder={i18n.t('wizard.android_pair_code')} bind:value={pairCode} />
             <button
               type="button"
               class="btn-primary"
               disabled={pairing}
               onclick={() => submitCodePair(manualPairIp, Number(manualPairPort))}
             >
-              {pairing ? '配对中...' : '开始配对'}
+              {pairing ? i18n.t('wizard.pairing') : i18n.t('wizard.pair_start')}
             </button>
           </div>
         {/if}
@@ -327,7 +328,7 @@
 
       <div class="skip-bar">
         <button type="button" class="link-btn" onclick={() => { errorMsg = ''; step = 'connect'; }}>
-          设备已配对？跳过此步直接连接 →
+          {i18n.t('wizard.android_skip_to_connect')}
         </button>
       </div>
     </div>
@@ -336,9 +337,9 @@
       <div class="stage-head">
         <p class="hint">
           {#if pairedIPs.length}
-            配对已完成（{pairedIPs[0]}）。选择下方无线调试端口一键连接，或手动填入「无线调试」页面显示的 IP 与端口。
+            {i18n.t('wizard.android_paired_status')}
           {:else}
-            选择局域网中已开启无线调试的已配对设备，或手动输入 IP 与端口连接。
+            {i18n.t('wizard.android_connect_hint')}
           {/if}
         </p>
         <button type="button" class="btn-icon" onclick={() => runDiscover()} disabled={scanning} title="重新扫描">
@@ -348,9 +349,9 @@
 
       <div class="service-box">
         {#if scanning && connectServices.length === 0}
-          <p class="empty">正在扫描无线调试连接端口...</p>
+          <p class="empty">{i18n.t('wizard.android_scanning_connect')}</p>
         {:else if connectServices.length === 0}
-          <p class="empty">未自动发现连接服务，请刷新或使用下方手动连接。</p>
+          <p class="empty">{i18n.t('wizard.android_no_connect_service')}</p>
         {:else}
           {#each connectServices as svc (serviceKey(svc))}
             {const matched = $derived(matchesPairedHost(svc))}
@@ -368,7 +369,7 @@
                 disabled={connecting}
                 onclick={() => submitConnect(svc.ip, svc.port, svc.addresses)}
               >
-                {connecting ? '连接中...' : '连接'}
+                {connecting ? i18n.t('common.connecting') : i18n.t('wizard.connect_btn')}
               </button>
             </div>
           {/each}
@@ -376,32 +377,32 @@
       </div>
 
       <div class="manual-connect">
-        <div class="section-title">手动连接</div>
+        <div class="section-title">{i18n.t('wizard.android_manual_connect')}</div>
         <div class="manual-grid">
-          <input type="text" placeholder="设备 IP" bind:value={manualConnIp} />
-          <input type="number" placeholder="调试端口 (默认 5555)" bind:value={manualConnPort} />
+          <input type="text" placeholder={i18n.t('wizard.device_ip')} bind:value={manualConnIp} />
+          <input type="number" placeholder={i18n.t('wizard.android_debug_port_hint')} bind:value={manualConnPort} />
           <button
             type="button"
             class="btn-secondary"
             disabled={connecting}
             onclick={() => submitConnect(manualConnIp, Number(manualConnPort) || 5555)}
           >
-            {connecting ? '连接中...' : '手动连接'}
+            {connecting ? i18n.t('common.connecting') : i18n.t('wizard.android_manual_connect')}
           </button>
         </div>
       </div>
 
       <div class="skip-bar">
         <button type="button" class="link-btn" onclick={() => { errorMsg = ''; step = 'pair'; }}>
-          ← 返回配对步骤
+          {i18n.t('wizard.android_back_to_pair')}
         </button>
       </div>
     </div>
   {:else}
     <div class="stage done-stage" in:fly={{ x: 16, duration: 150 }}>
       <span class="icon ok-icon">check_circle</span>
-      <h3>Android 设备已就绪</h3>
-      <p class="hint">设备列表已自动刷新，现在可以直接开始串流。</p>
+      <h3>{i18n.t('wizard.android_ready_title')}</h3>
+      <p class="hint">{i18n.t('wizard.android_ready_hint')}</p>
       <div class="done-actions">
         {#if connectedDevice}
           <button
@@ -414,10 +415,10 @@
             }}
           >
             <span class="icon">play_arrow</span>
-            <span>立即开始串流</span>
+            <span>{i18n.t('wizard.android_stream_now')}</span>
           </button>
         {/if}
-        <button type="button" class="btn-secondary" onclick={onClose}>完成</button>
+        <button type="button" class="btn-secondary" onclick={onClose}>{i18n.t('common.done')}</button>
       </div>
     </div>
   {/if}

@@ -3,6 +3,7 @@
   import { getSafeRedirectTarget, loginWithPasswordApi } from '../../lib/api/auth';
   import { checkPasskeySupport, loginWithPasskey } from '../../lib/auth/passkeys';
   import { toast } from '../../lib/stores/toast.svelte';
+  import { i18n } from '../../lib/stores/i18n.svelte';
 
   let username = $state('');
   let password = $state('');
@@ -27,21 +28,21 @@
     errorMsg = '';
 
     if (!username.trim()) {
-      errorMsg = '请输入用户名';
+      errorMsg = i18n.t('auth.username_required');
       return;
     }
     if (!password) {
-      errorMsg = '请输入密码';
+      errorMsg = i18n.t('auth.password_required');
       return;
     }
 
     submitting = true;
     try {
       await loginWithPasswordApi(username, password);
-      toast.show('登录成功', 'success');
+      toast.show(i18n.t('auth.login_success'), 'success');
       redirectAfterLogin();
     } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '登录失败';
+      errorMsg = err instanceof Error ? err.message : i18n.t('auth.login_failed');
     } finally {
       submitting = false;
     }
@@ -50,7 +51,7 @@
   async function handlePasskeyLogin() {
     errorMsg = '';
     if (!username.trim()) {
-      errorMsg = '使用 Passkey 登录前请先填写用户名';
+      errorMsg = i18n.t('auth.passkey_username_required');
       usernameInput?.focus();
       return;
     }
@@ -58,17 +59,17 @@
     passkeyBusy = true;
     try {
       await loginWithPasskey(username);
-      toast.show('Passkey 登录成功', 'success');
+      toast.show(i18n.t('auth.passkey_login_success'), 'success');
       redirectAfterLogin();
     } catch (err) {
-      errorMsg = err instanceof Error ? err.message : 'Passkey 登录失败';
+      errorMsg = err instanceof Error ? err.message : i18n.t('auth.passkey_login_failed');
     } finally {
       passkeyBusy = false;
     }
   }
 </script>
 
-<AuthLayout title="登录 Scrmux" subtitle="使用管理员账号或 Passkey 访问控制台">
+<AuthLayout title={i18n.t('auth.login_title')} subtitle={i18n.t('auth.use_admin_or_passkey')}>
   <form class="form" onsubmit={handlePasswordSubmit}>
     {#if errorMsg}
       <div class="alert" role="alert">
@@ -78,7 +79,7 @@
     {/if}
 
     <label class="field">
-      <span>用户名</span>
+      <span>{i18n.t('auth.username')}</span>
       <input
         bind:this={usernameInput}
         type="text"
@@ -90,7 +91,7 @@
     </label>
 
     <label class="field">
-      <span>密码</span>
+      <span>{i18n.t('auth.password')}</span>
       <input
         type="password"
         bind:value={password}
@@ -101,11 +102,11 @@
     </label>
 
     <button type="submit" class="btn-primary" disabled={submitting || passkeyBusy}>
-      {submitting ? '登录中...' : '登录'}
+      {submitting ? i18n.t('auth.logging_in') : i18n.t('auth.login_btn')}
     </button>
   </form>
 
-  <div class="divider"><span>或</span></div>
+  <div class="divider"><span>{i18n.t('common.or')}</span></div>
 
   <button
     type="button"
@@ -115,11 +116,11 @@
     onclick={handlePasskeyLogin}
   >
     <span class="icon">passkey</span>
-    <span>{passkeyBusy ? '等待验证器响应...' : '使用 Passkey 登录'}</span>
+    <span>{passkeyBusy ? i18n.t('auth.passkey_waiting') : i18n.t('auth.passkey_login_btn')}</span>
   </button>
 
   {#if !passkeySupport.supported}
-    <p class="passkey-hint">{passkeySupport.reason}</p>
+    <p class="passkey-hint">{i18n.t('auth.passkey_unsupported')}: {passkeySupport.reason}</p>
   {/if}
 </AuthLayout>
 

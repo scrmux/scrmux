@@ -2,6 +2,7 @@
   import SchemaForm from '../../lib/components/SchemaForm.svelte';
   import { configStore } from '../../lib/stores/config.svelte';
   import { toast } from '../../lib/stores/toast.svelte';
+  import { i18n } from '../../lib/stores/i18n.svelte';
 
   let loading = $state(true);
   let values = $state<Record<string, unknown>>({});
@@ -23,31 +24,31 @@
 
   function handleSave() {
     configStore.setUniversalDefaults({ ...values });
-    toast.show('默认串流参数已保存', 'success');
+    toast.show(i18n.t('settings.stream_saved'), 'success');
   }
 
   function handleReset() {
     configStore.resetUniversalDefaults();
     values = { ...configStore.getUniversalDefaults() };
-    toast.show('已恢复默认串流参数');
+    toast.show(i18n.t('settings.stream_restored'), 'success');
   }
 </script>
 
 <section class="page">
   <header class="page-header">
-    <h1>默认串流参数</h1>
-    <p class="subtitle">作为所有新设备和未单独配置设备的通用默认参数</p>
+    <h1>{i18n.t('settings.stream_title')}</h1>
+    <p class="subtitle">{i18n.t('settings.stream_subtitle')}</p>
   </header>
 
   <div class="card">
     {#if loading}
-      <p class="empty">正在加载参数定义...</p>
+      <p class="empty">{i18n.t('devices.config_loading')}</p>
     {:else}
       <SchemaForm {schema} bind:values />
 
       <div class="actions">
-        <button type="button" class="btn-ghost" onclick={handleReset}>恢复默认</button>
-        <button type="button" class="btn-primary" onclick={handleSave}>保存更改</button>
+        <button type="button" class="btn-ghost" onclick={handleReset}>{i18n.t('common.reset_defaults')}</button>
+        <button type="button" class="btn-primary" onclick={handleSave}>{i18n.t('common.save')}</button>
       </div>
     {/if}
   </div>

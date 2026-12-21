@@ -6,6 +6,7 @@
   } from '../../lib/api/onboarding';
   import { devicesStore } from '../../lib/stores/devices.svelte';
   import { toast } from '../../lib/stores/toast.svelte';
+  import { i18n } from '../../lib/stores/i18n.svelte';
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -29,7 +30,7 @@
       hosts = await discoverGameStreamApi(signal);
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
-        errorMsg = err instanceof Error ? err.message : '扫描失败';
+        errorMsg = err instanceof Error ? err.message : i18n.t('wizard.scan_failed');
       }
     } finally {
       scanning = false;
@@ -52,11 +53,11 @@
     e.preventDefault();
     errorMsg = '';
     if (!ip.trim()) {
-      errorMsg = '请先选择或填写主机 IP';
+      errorMsg = i18n.t('wizard.gamestream_host_required');
       return;
     }
     if (!/^\d{4}$/.test(pin.trim())) {
-      errorMsg = 'PIN 必须为 4 位数字';
+      errorMsg = i18n.t('wizard.gamestream_pin_invalid');
       return;
     }
 
@@ -69,10 +70,10 @@
         pin: pin.trim(),
       });
       await devicesStore.refresh(true);
-      toast.show('GameStream 主机配对成功', 'success');
+      toast.show(i18n.t('wizard.gamestream_pair_success'), 'success');
       onClose();
     } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '配对失败';
+      errorMsg = err instanceof Error ? err.message : i18n.t('wizard.pair_failed');
     } finally {
       pairing = false;
     }
@@ -88,7 +89,7 @@
   {/if}
 
   <div class="head">
-    <p class="hint">选择发现的 Sunshine / Wolf / GameStream 主机或手动输入 IP，点击配对后在主机端输入下方 PIN。</p>
+    <p class="hint">{i18n.t('wizard.gamestream_hint')}</p>
     <button type="button" class="btn-icon" onclick={() => scan()} disabled={scanning} title="刷新主机">
       <span class={['icon', { spin: scanning }]}>refresh</span>
     </button>
@@ -96,9 +97,9 @@
 
   <div class="host-list">
     {#if scanning && hosts.length === 0}
-      <p class="empty">正在扫描局域网主机...</p>
+      <p class="empty">{i18n.t('wizard.gamestream_scanning')}</p>
     {:else if hosts.length === 0}
-      <p class="empty">未发现主机，可在下方手动输入 IP 地址。</p>
+      <p class="empty">{i18n.t('wizard.gamestream_no_host')}</p>
     {:else}
       {#each hosts as h (h.id + h.ip)}
         <button
@@ -110,7 +111,7 @@
             <div class="h-name">{h.name}</div>
             <div class="h-sub">{h.ip}:{h.port}</div>
           </div>
-          {#if h.paired}<span class="tag">已有凭据</span>{/if}
+          {#if h.paired}<span class="tag">{i18n.t('wizard.already_paired')}</span>{/if}
         </button>
       {/each}
     {/if}
@@ -118,29 +119,29 @@
 
   <div class="grid">
     <label class="field">
-      <span>主机 IP</span>
-      <input type="text" bind:value={ip} placeholder="如 192.168.1.50" disabled={pairing} />
+      <span>{i18n.t('wizard.host_ip')}</span>
+      <input type="text" bind:value={ip} placeholder={i18n.t('common.ip_example')} disabled={pairing} />
     </label>
     <label class="field">
-      <span>端口</span>
+      <span>{i18n.t('common.port')}</span>
       <input type="number" bind:value={port} disabled={pairing} />
     </label>
   </div>
 
   <div class="pin-box">
     <div>
-      <div class="pin-label">配对 PIN 码（在 Sunshine / Wolf 界面输入）</div>
+      <div class="pin-label">{i18n.t('wizard.gamestream_pin_label')}</div>
       <div class="pin-code">{pin}</div>
     </div>
     <button type="button" class="btn-secondary" disabled={pairing} onclick={() => (pin = generatePin())}>
-      换一个
+      {i18n.t('wizard.gamestream_pin_new')}
     </button>
   </div>
 
   <div class="actions">
-    <button type="button" class="btn-secondary" onclick={onClose}>取消</button>
+    <button type="button" class="btn-secondary" onclick={onClose}>{i18n.t('common.cancel')}</button>
     <button type="submit" class="btn-primary" disabled={pairing}>
-      {pairing ? '等待主机确认 PIN...' : '开始配对'}
+      {pairing ? i18n.t('wizard.gamestream_waiting_pin') : i18n.t('wizard.pair_start')}
     </button>
   </div>
 </form>

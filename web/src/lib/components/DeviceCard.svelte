@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Device, StreamingStatus } from '../types/device';
+  import { i18n } from '../stores/i18n.svelte';
 
   let {
     device,
@@ -64,7 +65,7 @@
     if (cfg.audio_codec) parts.push(String(cfg.audio_codec).toUpperCase());
     if (cfg.video_bit_rate) parts.push(String(cfg.video_bit_rate));
     if (parts.length) return parts.join(' · ');
-    return configSummary || '默认串流配置'
+    return configSummary || i18n.t('devices.default_config')
   });
 
   function handleWindowClick(e: MouseEvent) {
@@ -83,7 +84,7 @@
         <span class="icon">{deviceIcon}</span>
         <span
           class={['status-dot', { live: isStreaming, online: !isStreaming && isOnline }]}
-          title={isStreaming ? '串流中' : device.device_availability || 'unknown'}
+          title={isStreaming ? i18n.t('devices.status_streaming') : device.device_availability || 'unknown'}
         ></span>
       </div>
 
@@ -92,12 +93,12 @@
         <div class="tags">
           <span class="type-tag">{device.device_type || 'unknown'}</span>
           {#if isStreaming}
-            <span class="live-tag">串流中</span>
+            <span class="live-tag">{i18n.t('devices.status_streaming')}</span>
           {:else if device.device_availability}
             <span class="state-text">{device.device_availability}</span>
           {/if}
           {#if device.device_adb_state === 'unauthorized'}
-            <span class="warn-tag">ADB 未授权</span>
+            <span class="warn-tag">{i18n.t('devices.adb_unauthorized')}</span>
           {/if}
         </div>
         {#if subLine}
@@ -110,7 +111,7 @@
       <button
         type="button"
         class="action-btn"
-        title="配置设备"
+        title={i18n.t('devices.configure')}
         onclick={() => onConfigure(device)}
       >
         <span class="icon">settings</span>
@@ -119,7 +120,7 @@
       <button
         type="button"
         class="action-btn"
-        title="更多操作"
+        title={i18n.t('devices.more_actions')}
         aria-expanded={menuOpen}
         onclick={() => (menuOpen = !menuOpen)}
       >
@@ -134,7 +135,7 @@
             onclick={() => { menuOpen = false; onRename(device); }}
           >
             <span class="icon">edit</span>
-            <span>修改显示名称</span>
+            <span>{i18n.t('devices.rename')}</span>
           </button>
           <button
             type="button"
@@ -142,7 +143,7 @@
             onclick={() => { menuOpen = false; onToggleIgnore(device); }}
           >
             <span class="icon">{ignored ? 'visibility' : 'visibility_off'}</span>
-            <span>{ignored ? '取消忽略' : '忽略设备'}</span>
+            <span>{ignored ? i18n.t('devices.unignored') : i18n.t('devices.ignore')}</span>
           </button>
           <div class="divider"></div>
           <button
@@ -153,17 +154,17 @@
             onclick={() => { menuOpen = false; onRemove(device); }}
           >
             <span class="icon">delete</span>
-            <span>从列表移除</span>
+            <span>{i18n.t('devices.remove')}</span>
           </button>
         </div>
       {/if}
     </div>
   </div>
 
-  <div class="meta-bar" title={device.device_pairing === 'credentials_present' ? '已保存本地配对凭据' : ''}>
+  <div class="meta-bar" title={device.device_pairing === 'credentials_present' ? i18n.t('wizard.gamestream_credentials_saved') : ''}>
     <span class="meta-text">{metaLine}</span>
     {#if device.device_pairing === 'credentials_present'}
-      <span class="icon cred-icon" title="本地配对凭据">verified_user</span>
+      <span class="icon cred-icon" title={i18n.t('wizard.gamestream_credentials_present')}>verified_user</span>
     {/if}
   </div>
 
@@ -171,16 +172,16 @@
     {#if isStreaming}
       <button type="button" class="btn-live" onclick={() => onStream(device)}>
         <span class="icon">cast_connected</span>
-        <span>加入串流</span>
+        <span>{i18n.t('devices.join_stream')}</span>
       </button>
       <button type="button" class="btn-sub" onclick={() => onRemoteConfig(device)}>
         <span class="icon">tune</span>
-        <span>远端配置</span>
+        <span>{i18n.t('devices.remote_config')}</span>
       </button>
     {:else}
       <button type="button" class="btn-start" onclick={() => onStream(device)}>
         <span class="icon">play_arrow</span>
-        <span>开始串流</span>
+        <span>{i18n.t('devices.start_stream')}</span>
       </button>
     {/if}
   </div>

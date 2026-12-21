@@ -225,8 +225,11 @@ function createPluginsStore() {
         const list = mods.normalizeDisplayPermissions(raw);
         return list.map((perm) =>
             mods!.getPermissionDisplayInfo(perm, {
-                t: (key, params) => i18n.t(key, key, params),
-                tWithFallback: (key, fallback, params) => i18n.t(key, fallback, params),
+                t: (key) => i18n.t(key),
+                tWithFallback: (key, fallback) => {
+                    const val = i18n.t(key);
+                    return val === key ? fallback : val;
+                },
             })
         );
     }

@@ -17,7 +17,7 @@ export async function fetchAccountApi(): Promise<AccountInfo> {
   const res = await authedFetch('/api/account');
   const body = await readResponseBody(res);
   if (!res.ok) {
-    throw new Error(extractErrorMessage(body, `获取账户信息失败 (HTTP ${res.status})`));
+    throw new Error(extractErrorMessage(body, `Fetch account failed (HTTP ${res.status})`));
   }
   const json = body.json || {};
   return {
@@ -38,7 +38,7 @@ export async function updatePasswordApi(currentPassword: string, newPassword: st
   });
   const body = await readResponseBody(res);
   if (!res.ok) {
-    throw new Error(extractErrorMessage(body, `修改密码失败 (HTTP ${res.status})`));
+    throw new Error(extractErrorMessage(body, `Update password failed (HTTP ${res.status})`));
   }
 }
 
@@ -50,7 +50,7 @@ export async function setPasswordEnabledApi(enabled: boolean): Promise<void> {
   });
   const body = await readResponseBody(res);
   if (!res.ok) {
-    throw new Error(extractErrorMessage(body, `更新密码登录状态失败 (HTTP ${res.status})`));
+    throw new Error(extractErrorMessage(body, `Update password login status failed (HTTP ${res.status})`));
   }
 }
 
@@ -62,6 +62,6 @@ export async function deletePasskeyApi(id: string): Promise<void> {
   });
   const body = await readResponseBody(res);
   if (!res.ok) {
-    throw new Error(extractErrorMessage(body, `删除 Passkey 失败 (HTTP ${res.status})`));
+    throw new Error(extractErrorMessage(body, `Delete Passkey failed (HTTP ${res.status})`));
   }
 }

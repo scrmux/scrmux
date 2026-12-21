@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { app } from '../../lib/stores/app.svelte';
+  import {i18n} from '../../lib/stores/i18n.svelte';
 
   let {
     title,
@@ -18,7 +19,7 @@
 </script>
 
 <div class="auth-page">
-  <button type="button" class="theme-btn" onclick={toggleTheme} title="切换主题">
+  <button type="button" class="theme-btn" onclick={toggleTheme} title={i18n.t("common.toggle_theme")}>
     <span class="icon">{app.theme === 'light' ? 'dark_mode' : 'light_mode'}</span>
   </button>
 

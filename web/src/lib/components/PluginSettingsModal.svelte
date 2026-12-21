@@ -2,7 +2,7 @@
   import Modal from './Modal.svelte';
   import { pluginsStore } from '../stores/plugins.svelte';
   import type { PersistedExternalPlugin, PluginSettingField } from '../types/plugin';
-
+  import { i18n } from '../stores/i18n.svelte';
   let {
     record,
     onClose,
@@ -44,12 +44,12 @@
 
 <Modal
   open={Boolean(record)}
-  title={`插件配置 · ${record?.manifest?.name || record?.id || ''}`}
+  title={`Configure · ${record?.manifest?.name || record?.id || ''}`}
   width="520px"
   {onClose}
 >
   {#if fields.length === 0}
-    <p class="empty">该插件没有可配置项。</p>
+    <p class="empty">{i18n.t('store.no_settings')}</p>
   {:else}
     <div class="fields">
       {#each fields as field (field.key)}

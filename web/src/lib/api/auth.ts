@@ -26,14 +26,14 @@ export async function setupAdminApi(username: string, password: string): Promise
   });
   const body = await readResponseBody(res);
   if (!res.ok) {
-    const err = new Error(extractErrorMessage(body, `初始化失败 (HTTP ${res.status})`)) as Error & {
+    const err = new Error(extractErrorMessage(body, `Setup failed (HTTP ${res.status})`)) as Error & {
       status?: number;
     };
     err.status = res.status;
     throw err;
   }
   return {
-    message: typeof body.json?.message === 'string' ? body.json.message : '初始化成功',
+    message: typeof body.json?.message === 'string' ? body.json.message : 'Setup successful',
   };
 }
 
@@ -45,7 +45,7 @@ export async function loginWithPasswordApi(username: string, password: string): 
   });
   const body = await readResponseBody(res);
   if (!res.ok) {
-    throw new Error(extractErrorMessage(body, `登录失败 (HTTP ${res.status})`));
+    throw new Error(extractErrorMessage(body, `Login failed (HTTP ${res.status})`));
   }
 }
 
@@ -75,7 +75,7 @@ export async function unlockWithPinApi(pin: string): Promise<{ status: number; d
     status: res.status,
     data: {
       result: 'error',
-      message: extractErrorMessage(body, `解锁失败 (HTTP ${res.status})`),
+      message: extractErrorMessage(body, `Unlock failed (HTTP ${res.status})`),
     },
   };
 }

@@ -12,6 +12,8 @@
   import { app } from '../../lib/stores/app.svelte';
   import { toast } from '../../lib/stores/toast.svelte';
 
+  import { i18n } from '../../lib/stores/i18n.svelte';
+
   const encoder = new TextEncoder();
   const passkeySupport = checkPasskeySupport();
   const currentHost = window.location.hostname.toLowerCase();
@@ -55,7 +57,7 @@
     try {
       account = await fetchAccountApi();
     } catch (err) {
-      loadError = err instanceof Error ? err.message : '加载账户信息失败';
+      loadError = err instanceof Error ? err.message : 'Load account failed';
     } finally {
       loading = false;
     }
@@ -75,15 +77,15 @@
     e.preventDefault();
     const byteLen = encoder.encode(newPassword).length;
     if (!currentPassword) {
-      toast.show('请输入当前密码', 'error');
+      toast.show(i18n.t('account.password_current_required'), 'error');
       return;
     }
     if (byteLen < 8 || byteLen > 72) {
-      toast.show('新密码长度需在 8 到 72 字节之间', 'error');
+      toast.show(i18n.t('account.password_new_length_error'), 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.show('两次输入的新密码不一致', 'error');
+      toast.show(i18n.t('auth.password_mismatch'), 'error');
       return;
     }
 
@@ -93,7 +95,7 @@
       currentPassword = '';
       newPassword = '';
       confirmPassword = '';
-      toast.show('管理员密码已更新', 'success');
+      toast.show(i18n.t('account.password_updated'), 'success');
     } catch (err) {
       toast.show(err instanceof Error ? err.message : '修改密码失败', 'error');
     } finally {
@@ -104,7 +106,7 @@
   async function handleTogglePasswordLogin(nextEnabled: boolean) {
     if (!account || toggleBusy) return;
     if (!nextEnabled && !canDisablePassword) {
-      toast.show('请先通过 HTTPS 域名为当前域名注册至少一个 Passkey', 'error');
+      toast.show(i18n.t('account.passkey_register_first'), 'error');
       return;
     }
 
@@ -112,7 +114,7 @@
     try {
       await setPasswordEnabledApi(nextEnabled);
       account = { ...account, password_enabled: nextEnabled };
-      toast.show(nextEnabled ? '已启用密码登录' : '已禁用密码登录（仅限 Passkey 登录）', 'success');
+      toast.show(nextEnabled ? i18n.t('account.password_login_enabled') : i18n.t('account.password_login_disabled'), 'success');
     } catch (err) {
       toast.show(err instanceof Error ? err.message : '更新失败', 'error');
     } finally {
@@ -125,7 +127,7 @@
     const trimmed = newKeyName.trim();
     const byteLen = encoder.encode(trimmed).length;
     if (!trimmed || byteLen > 100) {
-      toast.show('请输入 Passkey 名称（不超过 100 字节）', 'error');
+      toast.show(i18n.t('account.passkey_name_required'), 'error');
       return;
     }
 
@@ -134,10 +136,10 @@
       await registerPasskey(trimmed);
       addKeyOpen = false;
       newKeyName = '';
-      toast.show('Passkey 绑定成功', 'success');
+      toast.show(i18n.t('account.passkey_registered'), 'success');
       await loadAccount();
     } catch (err) {
-      toast.show(err instanceof Error ? err.message : 'Passkey 绑定失败', 'error');
+      toast.show(err instanceof Error ? err.message : i18n.t('account.passkey_register_failed'), 'error');
     } finally {
       registeringKey = false;
     }
@@ -149,10 +151,10 @@
     try {
       await deletePasskeyApi(deleteTarget.id);
       deleteTarget = null;
-      toast.show('Passkey 已删除', 'success');
+      toast.show(i18n.t('account.passkey_deleted'), 'success');
       await loadAccount();
     } catch (err) {
-      toast.show(err instanceof Error ? err.message : '删除失败', 'error');
+      toast.show(err instanceof Error ? err.message : i18n.t('common.delete_failed'), 'error');
     } finally {
       deletingKey = false;
     }
@@ -166,8 +168,8 @@
 
 <section class="page">
   <header class="page-header">
-    <h1>账户与安全</h1>
-    <p class="subtitle">管理管理员密码、登录方式与 WebAuthn Passkey</p>
+    <h1>{i18n.t('account.title')}</h1>
+    <p class="subtitle">{i18n.t('account.subtitle')}</p>
   </header>
 
   {#if !app.canManageAccount}
@@ -186,7 +188,7 @@
     <div class="card">
       <div class="row">
         <div>
-          <div class="row-title">管理员账号</div>
+          <div class="row-title">{i18n.t('account.admin_label')}</div>
           <div class="row-desc mono">{account.username}</div>
         </div>
         <span class="badge">Admin</span>
@@ -196,7 +198,7 @@
 
       <div class="row">
         <div>
-          <div class="row-title">允许密码登录</div>
+          <div class="row-title">{i18n.t('account.password_login_toggle')}</div>
           <div class="row-desc">
             {#if account.password_enabled}
               关闭后将仅允许通过 Passkey 登录（需先在当前 HTTPS 域名绑定至少一个 Passkey）
@@ -222,8 +224,8 @@
     <div class="card">
       <div class="section-head">
         <div>
-          <h2>Passkey（无密码验证器）</h2>
-          <p class="row-desc">使用 Touch ID、Windows Hello、手机生物识别或硬件安全密钥登录</p>
+          <h2>{i18n.t('account.passkey_section_title')}</h2>
+          <p class="row-desc">{i18n.t('account.passkey_section_desc')}</p>
         </div>
         <button
           type="button"
@@ -242,7 +244,7 @@
       {/if}
 
       {#if account.passkeys.length === 0}
-        <p class="muted">尚未绑定任何 Passkey。</p>
+        <p class="muted">{i18n.t('account.passkey_empty')}</p>
       {:else}
         <div class="key-list">
           {#each account.passkeys as key (key.id)}
@@ -276,10 +278,10 @@
 
     <!-- 修改密码 -->
     <form class="card" onsubmit={handleChangePassword}>
-      <h2>修改密码</h2>
+      <h2>{i18n.t('account.password_change_title')}</h2>
       <div class="form-grid">
         <label class="field">
-          <span>当前密码</span>
+          <span>{i18n.t('account.password_current_label')}</span>
           <input
             type="password"
             bind:value={currentPassword}
@@ -288,7 +290,7 @@
           />
         </label>
         <label class="field">
-          <span>新密码（8–72 字节）</span>
+          <span>{i18n.t('account.password_new_label')}</span>
           <input
             type="password"
             bind:value={newPassword}
@@ -297,7 +299,7 @@
           />
         </label>
         <label class="field">
-          <span>确认新密码</span>
+          <span>{i18n.t('account.password_new_confirm')}</span>
           <input
             type="password"
             bind:value={confirmPassword}
@@ -308,7 +310,7 @@
       </div>
       <div class="actions">
         <button type="submit" class="btn-primary" disabled={passwordSaving}>
-          {passwordSaving ? '更新中...' : '更新密码'}
+          {passwordSaving ? i18n.t('common.updating') : i18n.t('account.password_update_btn')}
         </button>
       </div>
     </form>
@@ -319,16 +321,16 @@
 <Modal open={addKeyOpen} title="添加 Passkey" onClose={() => (addKeyOpen = false)}>
   <form class="modal-form" onsubmit={handleRegisterPasskey}>
     <label class="field">
-      <span>设备 / 密钥名称</span>
+      <span>{i18n.t('account.passkey_name_label')}</span>
       <input
         bind:this={keyNameInput}
         type="text"
         bind:value={newKeyName}
-        placeholder="例如：MacBook Touch ID / 手机指纹"
+        placeholder={i18n.t('account.passkey_name_placeholder')}
         disabled={registeringKey}
       />
     </label>
-    <p class="row-desc">提交后浏览器将唤起系统验证器完成绑定。</p>
+    <p class="row-desc">{i18n.t('account.passkey_register_hint')}</p>
   </form>
 
   {#snippet footer()}
@@ -339,21 +341,21 @@
       disabled={registeringKey}
       onclick={(e) => handleRegisterPasskey(e as unknown as SubmitEvent)}
     >
-      {registeringKey ? '等待验证器...' : '开始绑定'}
+      {registeringKey ? i18n.t('auth.passkey_waiting') : i18n.t('account.passkey_register_btn')}
     </button>
   {/snippet}
 </Modal>
 
 <!-- 删除 Passkey 确认弹窗 -->
-<Modal open={Boolean(deleteTarget)} title="删除 Passkey" onClose={() => (deleteTarget = null)}>
+<Modal open={Boolean(deleteTarget)} title={i18n.t('account.passkey_delete_title')} onClose={() => (deleteTarget = null)}>
   <p class="muted">
-    确定删除 Passkey「{deleteTarget?.name}」？删除后将无法再使用该验证器登录。
+    {i18n.t('account.passkey_delete_confirm')}
   </p>
 
   {#snippet footer()}
-    <button type="button" class="btn-secondary" onclick={() => (deleteTarget = null)}>取消</button>
+    <button type="button" class="btn-secondary" onclick={() => (deleteTarget = null)}>{i18n.t('common.cancel')}</button>
     <button type="button" class="btn-danger" disabled={deletingKey} onclick={confirmDeletePasskey}>
-      {deletingKey ? '删除中...' : '确认删除'}
+      {deletingKey ? i18n.t('common.deleting') : i18n.t('account.passkey_delete_btn')}
     </button>
   {/snippet}
 </Modal>

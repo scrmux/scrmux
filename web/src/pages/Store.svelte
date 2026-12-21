@@ -11,6 +11,8 @@
         StoreTab,
     } from "../lib/types/plugin";
 
+    import {i18n} from "../lib/stores/i18n.svelte";
+
     let activeTab = $state<StoreTab>("discover");
     let query = $state("");
     let platform = $state("all");
@@ -78,7 +80,7 @@
             activeTab = "installed";
         } catch (err) {
             toast.show(
-                err instanceof Error ? err.message : "安装开发插件失败",
+                err instanceof Error ? err.message : i18n.t('store.dev_install_failed'),
                 "error",
             );
         } finally {
@@ -97,9 +99,9 @@
 <section class="page">
     <header class="page-header">
         <div>
-            <h1>插件商店</h1>
+            <h1>{i18n.t('store.title')}</h1>
             <p class="subtitle">
-                浏览、安装与管理 Scrmux 扩展插件与 MCP Agent 技能
+                {i18n.t('store.subtitle')}
             </p>
         </div>
 
@@ -110,7 +112,7 @@
                 class={["tab", { active: activeTab === "discover" }]}
                 onclick={() => (activeTab = "discover")}
             >
-                探索商店
+                {i18n.t('store.tab_discover')}
             </button>
             <button
                 type="button"
@@ -118,7 +120,7 @@
                 class={["tab", { active: activeTab === "installed" }]}
                 onclick={() => (activeTab = "installed")}
             >
-                <span>已安装</span>
+                <span>{i18n.t('store.installed_badge')}</span>
                 {#if pluginsStore.installed.length + pluginsStore.builtins.length > 0}
                     <span class="tab-count">
                         {pluginsStore.installed.length +
@@ -138,7 +140,7 @@
                 class={["tab", { active: activeTab === "developer" }]}
                 onclick={() => (activeTab = "developer")}
             >
-                开发者
+                {i18n.t('store.tab_developer')}
             </button>
         </div>
     </header>
@@ -150,12 +152,12 @@
                 <input
                     type="search"
                     bind:value={query}
-                    placeholder="按名称、ID、作者或标签搜索插件..."
+                    placeholder={i18n.t('store.search_placeholder')}
                 />
             </div>
 
             <select bind:value={platform} aria-label="Filter by platform">
-                <option value="all">所有平台</option>
+                <option value="all">{i18n.t('store.filter_all_platforms')}</option>
                 {#each pluginsStore.supportedPlatforms as p (p)}
                     <option value={p}>{p}</option>
                 {/each}
@@ -163,7 +165,7 @@
 
             <select bind:value={category} aria-label="Filter by category">
                 {#each pluginsStore.categories as c (c)}
-                    <option value={c}>{c === "all" ? "全部分类" : c}</option>
+                    <option value={c}>{c === "all" ? i18n.t('store.filter_all_categories') : c}</option>
                 {/each}
             </select>
 
@@ -176,31 +178,31 @@
                 <span class={["icon", { spin: pluginsStore.loadingCatalog }]}>
                     refresh
                 </span>
-                <span>刷新</span>
+                <span>{i18n.t('common.refresh')}</span>
             </button>
         </div>
 
         {#if pluginsStore.loadingCatalog && pluginsStore.catalog.length === 0}
             <div class="state-box">
                 <span class="icon spin">progress_activity</span>
-                <p>正在加载插件目录...</p>
+                <p>{i18n.t('store.loading_catalog')}</p>
             </div>
         {:else if pluginsStore.catalogError && pluginsStore.catalog.length === 0}
             <div class="state-box">
                 <span class="icon err">cloud_off</span>
-                <p>加载插件目录失败：{pluginsStore.catalogError}</p>
+                <p>{i18n.t('store.load_failed')}: {pluginsStore.catalogError}</p>
                 <button
                     type="button"
                     class="btn-secondary"
                     onclick={() => pluginsStore.refreshCatalog(true)}
                 >
-                    重试
+                    {i18n.t('common.retry')}
                 </button>
             </div>
         {:else if filteredCatalog.length === 0}
             <div class="state-box">
                 <span class="icon">extension_off</span>
-                <p>没有匹配的插件</p>
+                <p>{i18n.t('store.empty_search')}</p>
             </div>
         {:else}
             <div class="plugin-grid">
@@ -248,7 +250,7 @@
                             </div>
                         </div>
 
-                        <p class="desc">{plugin.description || "暂无简介"}</p>
+                        <p class="desc">{plugin.description || i18n.t('store.no_description')}</p>
 
                         <div class="badges">
                             {#if typeof dlCount === "number"}
@@ -285,7 +287,7 @@
                                 class="btn-secondary"
                                 onclick={() => (detailPlugin = plugin)}
                             >
-                                详情
+                                {i18n.t('store.details_btn')}
                             </button>
 
                             {#if installedRec}
@@ -308,7 +310,7 @@
                                             (activeTab = "installed")}
                                     >
                                         <span class="icon">check</span>
-                                        <span>已安装</span>
+                                        <span>{i18n.t('store.installed_badge')}</span>
                                     </button>
                                 {/if}
                             {:else}
@@ -317,7 +319,7 @@
                                     class="btn-primary"
                                     onclick={() => handleInstallClick(plugin)}
                                 >
-                                    安装
+                                    {i18n.t('store.install_btn')}
                                 </button>
                             {/if}
                         </div>
@@ -329,14 +331,14 @@
         {#if pluginsStore.updatableCount > 0}
             <div class="update-banner">
                 <span>
-                    发现 {pluginsStore.updatableCount} 个已安装插件有新版本可用
+                    {i18n.t('store.updates_available')}
                 </span>
                 <button
                     type="button"
                     class="btn-primary"
                     onclick={() => pluginsStore.updateAllPlugins()}
                 >
-                    全部更新
+                    {i18n.t('store.update_all')}
                 </button>
             </div>
         {/if}
@@ -348,13 +350,13 @@
             </h2>
             {#if pluginsStore.installed.length === 0}
                 <div class="state-box compact">
-                    <p>尚未安装任何外部插件</p>
+                    <p>{i18n.t('store.empty_external')}</p>
                     <button
                         type="button"
                         class="btn-primary"
                         onclick={() => (activeTab = "discover")}
                     >
-                        浏览插件商店
+                        {i18n.t('store.browse_btn')}
                     </button>
                 </div>
             {:else}
@@ -396,7 +398,7 @@
                                     type="checkbox"
                                     class="switch"
                                     checked={enabled}
-                                    title={enabled ? "禁用插件" : "启用插件"}
+                                    title={enabled ? i18n.t('store.disable_tooltip') : i18n.t('store.enable_tooltip')}
                                     onchange={(e) =>
                                         pluginsStore.toggleEnabled(
                                             rec.id,
@@ -428,7 +430,7 @@
                                         onclick={() =>
                                             (detailPlugin = rec.manifest)}
                                     >
-                                        详情
+                                        {i18n.t('store.details_btn')}
                                     </button>
                                     {#if hasSettings}
                                         <button
@@ -437,7 +439,7 @@
                                             onclick={() =>
                                                 (settingsRecord = rec)}
                                         >
-                                            配置
+                                            {i18n.t('store.configure_btn')}
                                         </button>
                                     {/if}
                                 </div>
@@ -463,7 +465,7 @@
                                             uninstallTarget = rec;
                                         }}
                                     >
-                                        卸载
+                                        {i18n.t('store.uninstall_btn')}
                                     </button>
                                 </div>
                             </div>
@@ -476,7 +478,7 @@
         <!-- 分区 2：内置系统插件 -->
         <div class="group-section">
             <h2 class="group-title">
-                内置系统插件 ({pluginsStore.builtins.length})
+                {i18n.t('store.group_builtin')} ({pluginsStore.builtins.length})
             </h2>
             <div class="plugin-grid">
                 {#each pluginsStore.builtins as rec (rec.id)}
@@ -505,7 +507,7 @@
                                 type="checkbox"
                                 class="switch"
                                 checked={enabled}
-                                title={enabled ? "禁用插件" : "启用插件"}
+                                title={enabled ? i18n.t('store.disable_tooltip') : i18n.t('store.enable_tooltip')}
                                 onchange={(e) =>
                                     pluginsStore.toggleEnabled(
                                         rec.id,
@@ -516,7 +518,7 @@
                         </div>
 
                         <p class="desc">
-                            {rec.manifest.description || "内置系统插件"}
+                            {rec.manifest.description || i18n.t('store.builtin_desc')}
                         </p>
 
                         <div class="card-actions">
@@ -527,7 +529,7 @@
                                     onclick={() =>
                                         (detailPlugin = rec.manifest)}
                                 >
-                                    详情
+                                    {i18n.t('store.details_btn')}
                                 </button>
                                 {#if hasSettings}
                                     <button
@@ -535,7 +537,7 @@
                                         class="btn-secondary"
                                         onclick={() => (settingsRecord = rec)}
                                     >
-                                        配置
+                                        {i18n.t('store.configure_btn')}
                                     </button>
                                 {/if}
                             </div>
@@ -546,14 +548,14 @@
         </div>
 
         <p class="sync-note">
-            提示：插件配置数据通过浏览器存储实时同步至串流页；安装、卸载或启停插件后，刷新已打开的串流标签页即可生效。
+            {i18n.t('store.sync_note')}
         </p>
     {:else}
         <div class="dev-layout">
             <form class="dev-card" onsubmit={handleSaveRegistry}>
-                <h2>插件源地址（Registry URL）</h2>
+                <h2>{i18n.t('store.dev_registry_title')}</h2>
                 <p class="dev-desc">
-                    自定义远端插件索引 JSON 地址，留空将回退到官方源。
+                    {i18n.t('store.dev_registry_desc')}
                 </p>
                 <div class="inline-row">
                     <input
@@ -562,27 +564,27 @@
                         placeholder={pluginsStore.defaultRegistryUrl}
                     />
                     <button type="submit" class="btn-primary">
-                        保存并刷新
+                        {i18n.t('store.dev_registry_save')}
                     </button>
                     <button
                         type="button"
                         class="btn-secondary"
                         onclick={handleResetRegistry}
                     >
-                        恢复默认
+                        {i18n.t('common.reset_defaults')}
                     </button>
                 </div>
             </form>
 
             <form class="dev-card" onsubmit={handleDevInstall}>
-                <h2>侧载开发插件（Dev URL）</h2>
+                <h2>{i18n.t('store.dev_sideload_title')}</h2>
                 <p class="dev-desc">
-                    输入本地或远程 ESM
-                    入口地址以开发模式安装（自动跳过远端商店覆盖更新）。
+                    {i18n.t('store.dev_entry_hint')}
+                    {i18n.t('store.dev_sideload_desc')}
                 </p>
                 <div class="dev-form">
                     <label class="field">
-                        <span>插件入口 JS URL *</span>
+                        <span>{i18n.t('store.dev_entry_url')}</span>
                         <input
                             type="url"
                             required
@@ -593,7 +595,7 @@
                     </label>
                     <div class="two-col">
                         <label class="field">
-                            <span>插件 ID（可选，默认自动探测）</span>
+                            <span>{i18n.t('store.dev_plugin_id')}</span>
                             <input
                                 type="text"
                                 bind:value={devId}
@@ -602,7 +604,7 @@
                             />
                         </label>
                         <label class="field">
-                            <span>显示名称（可选）</span>
+                            <span>{i18n.t('common.display_name_optional')}</span>
                             <input
                                 type="text"
                                 bind:value={devName}
@@ -617,27 +619,27 @@
                             class="btn-primary"
                             disabled={devInstalling}
                         >
-                            {devInstalling ? "探测并安装中..." : "安装开发插件"}
+                            {devInstalling ? i18n.t('store.dev_installing') : i18n.t('store.dev_install_btn')}
                         </button>
                     </div>
                 </div>
             </form>
 
             <div class="dev-card">
-                <h2>宿主运行时信息</h2>
+                <h2>{i18n.t('store.dev_runtime_title')}</h2>
                 <div class="kv-grid">
                     <div class="kv">
-                        <span class="k">宿主 SDK 版本</span>
+                        <span class="k">{i18n.t('store.dev_sdk_version')}</span>
                         <span class="v mono">
                             {pluginsStore.hostSdkVersion || "unknown"}
                         </span>
                     </div>
                     <div class="kv">
-                        <span class="k">当前插件源</span>
+                        <span class="k">{i18n.t('store.dev_current_registry')}</span>
                         <span class="v mono">{pluginsStore.registryUrl}</span>
                     </div>
                     <div class="kv">
-                        <span class="k">已安装外部插件</span>
+                        <span class="k">{i18n.t('store.group_external')}</span>
                         <span class="v mono">
                             {pluginsStore.installed.length}（已禁用 {pluginsStore
                                 .disabledIds.size}）
@@ -662,17 +664,17 @@
 
 <Modal
     open={Boolean(uninstallTarget)}
-    title="卸载插件"
+    title={i18n.t('store.uninstall_title')}
     onClose={() => (uninstallTarget = null)}
 >
     <div class="uninstall-body">
         <p>
-            确定卸载插件「{uninstallTarget?.manifest?.name ||
-                uninstallTarget?.id}」？
+            {i18n.t('store.uninstall_confirm')}{uninstallTarget?.manifest?.name ||
+                uninstallTarget?.id}{i18n.t('common.question_mark')}
         </p>
         <label class="check-row">
             <input type="checkbox" bind:checked={clearDataOnUninstall} />
-            <span>同时清空该插件在本地保存的配置与数据</span>
+            <span>{i18n.t('store.uninstall_clear_data')}</span>
         </label>
     </div>
 
@@ -682,10 +684,10 @@
             class="btn-secondary"
             onclick={() => (uninstallTarget = null)}
         >
-            取消
+            {i18n.t('common.cancel')}
         </button>
         <button type="button" class="btn-danger" onclick={confirmUninstall}>
-            确认卸载
+            {i18n.t('store.uninstall_confirm_btn')}
         </button>
     {/snippet}
 </Modal>

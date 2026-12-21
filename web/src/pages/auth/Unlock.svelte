@@ -2,6 +2,7 @@
   import AuthLayout from './AuthLayout.svelte';
   import { getSafeRedirectTarget, unlockWithPinApi } from '../../lib/api/auth';
   import { toast } from '../../lib/stores/toast.svelte';
+  import { i18n } from '../../lib/stores/i18n.svelte';
 
   let pin = $state('');
   let errorMsg = $state('');
@@ -42,7 +43,7 @@
   function formatCountdown(sec: number): string {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
-    return m > 0 ? `${m} 分 ${String(s).padStart(2, '0')} 秒` : `${s} 秒`;
+    return m > 0 ? `${m} m ${String(s).padStart(2, '0')} s` : `${s} s`;
   }
 
   async function handleSubmit(e: SubmitEvent) {
@@ -51,7 +52,7 @@
     errorMsg = '';
 
     if (!pin.trim()) {
-      errorMsg = '请输入 PIN 码';
+      errorMsg = i18n.t('auth.pin_required');
       return;
     }
 
@@ -60,7 +61,7 @@
       const { status, data } = await unlockWithPinApi(pin);
 
       if (status === 200 && data.result === 'success') {
-        toast.show('解锁成功', 'success');
+        toast.show(i18n.t('auth.pin_unlocked'), 'success');
         window.location.replace(getSafeRedirectTarget());
         return;
       }
@@ -75,24 +76,24 @@
       }
 
       if (status === 429) {
-        errorMsg = data.message || '尝试次数过多，服务处于全局冷却中';
+        errorMsg = data.message || i18n.t('auth.pin_too_many_attempts');
       } else if (data.result === 'failed') {
-        errorMsg = data.message || 'PIN 码错误';
+        errorMsg = data.message || i18n.t('auth.pin_incorrect');
       } else {
-        errorMsg = data.message || '无法使用 PIN 解锁';
+        errorMsg = data.message || i18n.t('auth.pin_unavailable');
       }
 
       pin = '';
       pinInput?.focus();
     } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '网络请求失败';
+      errorMsg = err instanceof Error ? err.message : i18n.t('common.network_error');
     } finally {
       submitting = false;
     }
   }
 </script>
 
-<AuthLayout title="PIN 快捷解锁" subtitle="受信任局域网快捷访问（有效期 2 小时，不含账户管理权限）">
+<AuthLayout title={i18n.t('auth.pin_title')} subtitle={i18n.t('auth.pin_subtitle')}>
   <form class="form" onsubmit={handleSubmit}>
     {#if errorMsg || isLocked}
       <div class={['alert', { warning: isLocked }]} role="alert">
@@ -102,40 +103,41 @@
             <div>{errorMsg}</div>
           {/if}
           {#if isLocked}
-            <div>请在 {formatCountdown(remainingSec)} 后重试</div>
+            <div>
+              {i18n.t('auth.pin_retry_after')} {formatCountdown(remainingSec)}.</div>
           {:else if leftTries !== null && leftTries > 0}
-            <div>剩余尝试次数：{leftTries}</div>
+            <div>{i18n.t('auth.pin_remaining_attempts')}: {leftTries}</div>
           {/if}
         </div>
       </div>
     {/if}
 
     <label class="field">
-      <span>PIN 码</span>
+      <span>{i18n.t('auth.pin')}</span>
       <input
         bind:this={pinInput}
         type="password"
         inputmode="numeric"
         bind:value={pin}
         autocomplete="one-time-code"
-        placeholder="输入局域网解锁 PIN"
+        placeholder={i18n.t('auth.pin_placeholder')}
         disabled={submitting || isLocked}
       />
     </label>
 
     <button type="submit" class="btn-primary" disabled={submitting || isLocked}>
       {#if isLocked}
-        已锁定 ({formatCountdown(remainingSec)})
+        {i18n.t('auth.pin_locked')} ({formatCountdown(remainingSec)})
       {:else if submitting}
-        验证中...
+        Verifying...
       {:else}
-        解锁
+        Unlock
       {/if}
     </button>
   </form>
 
   <div class="alt-entry">
-    <a href="/login?account=1">使用管理员账号 / Passkey 登录 →</a>
+    <a href="/login?account=1">{i18n.t('auth.login_subtitle')}</a>
   </div>
 </AuthLayout>
 

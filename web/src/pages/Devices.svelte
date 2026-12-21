@@ -11,6 +11,7 @@
   } from "../features/add-device/AddDeviceWizard.svelte";
   import DeviceConfigModal from "../lib/components/DeviceConfigModal.svelte";
   import { configStore } from "../lib/stores/config.svelte";
+  import { i18n } from "../lib/stores/i18n.svelte";
 
   let addMenuOpen = $state(false);
   let addMenuWrap: HTMLDivElement | undefined = $state();
@@ -46,13 +47,13 @@
   // 移除确认弹窗状态
   let removeTarget = $state<Device | null>(null);
 
-  const filters: { key: DeviceFilter; label: string }[] = [
-    { key: "all", label: "全部" },
-    { key: "streaming", label: "串流中" },
+  const filters = $derived<{ key: DeviceFilter; label: string }[]>([
+    { key: "all", label: i18n.t("devices.filter_all") },
+    { key: "streaming", label: i18n.t("devices.filter_streaming") },
     { key: "android", label: "Android" },
     { key: "gamestream", label: "GameStream" },
     { key: "vnc", label: "VNC" },
-  ];
+  ]);
 
   // 进入设备页时拉取列表并启动轮询；离开页面时自动销毁定时器
   $effect(() => {
@@ -116,15 +117,17 @@
 <section class="page">
   <header class="page-header">
     <div>
-      <h1>已连接设备</h1>
-      <p class="subtitle">管理和串流您的设备</p>
+      <h1>{i18n.t("devices.title")}</h1>
+      <p class="subtitle">
+        {i18n.t("devices.subtitle")}
+      </p>
     </div>
 
     <div class="header-actions">
       <button
         type="button"
         class="btn-icon"
-        title="刷新设备"
+        title={i18n.t("devices.refresh_btn")}
         disabled={devicesStore.loading}
         onclick={() => devicesStore.refresh(false)}
       >
@@ -139,7 +142,7 @@
           onclick={() => (addMenuOpen = !addMenuOpen)}
         >
           <span class="icon">add</span>
-          <span>添加设备</span>
+          <span>{i18n.t("devices.add_btn")}</span>
           <span class="icon chevron">expand_more</span>
         </button>
 
@@ -152,8 +155,12 @@
             >
               <span class="icon">phonelink</span>
               <div>
-                <div class="m-title">Android 设备</div>
-                <div class="m-desc">无线配对并自动衔接连接</div>
+                <div class="m-title">
+                  {i18n.t("devices.add_android_title")}
+                </div>
+                <div class="m-desc">
+                  {i18n.t("devices.add_android_desc")}
+                </div>
               </div>
             </button>
             <button
@@ -163,8 +170,12 @@
             >
               <span class="icon">sports_esports</span>
               <div>
-                <div class="m-title">GameStream / Sunshine</div>
-                <div class="m-desc">发现并配对串流主机</div>
+                <div class="m-title">
+                  {i18n.t("devices.add_gamestream_title")}
+                </div>
+                <div class="m-desc">
+                  {i18n.t("devices.add_gamestream_desc")}
+                </div>
               </div>
             </button>
             <button
@@ -174,8 +185,10 @@
             >
               <span class="icon">desktop_windows</span>
               <div>
-                <div class="m-title">VNC 设备</div>
-                <div class="m-desc">手动添加远程 VNC 桌面</div>
+                <div class="m-title">{i18n.t("devices.add_vnc_title")}</div>
+                <div class="m-desc">
+                  {i18n.t("devices.add_vnc_desc")}
+                </div>
               </div>
             </button>
           </div>
@@ -218,31 +231,33 @@
   {#if devicesStore.loading && devicesStore.devices.length === 0}
     <div class="state-box">
       <span class="icon spin">progress_activity</span>
-      <p>正在扫描设备...</p>
+      <p>{i18n.t("devices.scanning")}</p>
     </div>
   {:else if devicesStore.error && devicesStore.devices.length === 0}
     <div class="state-box">
       <span class="icon err">cloud_off</span>
-      <p>获取设备列表失败：{devicesStore.error}</p>
+      <p>
+        {i18n.t("devices.list_failed")}{devicesStore.error}
+      </p>
       <button
         type="button"
         class="btn-secondary"
         onclick={() => devicesStore.refresh(false)}
       >
-        重试
+        {i18n.t("common.retry")}
       </button>
     </div>
   {:else if devicesStore.visibleDevices.length === 0}
     <div class="state-box">
       <span class="icon">phonelink_off</span>
-      <p>当前筛选条件下没有可显示的设备</p>
+      <p>{i18n.t("devices.empty")}</p>
       {#if devicesStore.filter !== "all"}
         <button
           type="button"
           class="btn-secondary"
           onclick={() => (devicesStore.filter = "all")}
         >
-          查看全部设备
+          {i18n.t("devices.show_all")}
         </button>
       {/if}
     </div>
@@ -288,7 +303,7 @@
 <!-- 重命名弹窗 -->
 <Modal
   open={Boolean(renameTarget)}
-  title="修改显示名称"
+  title={i18n.t("devices.rename")}
   onClose={() => (renameTarget = null)}
 >
   <form
@@ -299,7 +314,7 @@
     }}
   >
     <label class="field">
-      <span>显示名称</span>
+      <span>{i18n.t("common.display_name")}</span>
       <input
         bind:this={renameInput}
         type="text"
@@ -315,7 +330,7 @@
       class="btn-secondary"
       onclick={() => (renameTarget = null)}
     >
-      取消
+      {i18n.t("common.cancel")}
     </button>
     <button
       type="button"
@@ -323,7 +338,7 @@
       disabled={renameSaving}
       onclick={submitRename}
     >
-      {renameSaving ? "保存中..." : "保存"}
+      {renameSaving ? i18n.t("common.saving") : i18n.t("common.save")}
     </button>
   {/snippet}
 </Modal>
@@ -331,13 +346,14 @@
 <!-- 移除确认弹窗 -->
 <Modal
   open={Boolean(removeTarget)}
-  title="从列表移除"
+  title={i18n.t("devices.remove")}
   onClose={() => (removeTarget = null)}
 >
   <p class="confirm-text">
-    确定从设备列表移除「{removeTarget?.device_display_name ||
+    {i18n.t("devices.remove_confirm")}{removeTarget?.device_display_name ||
       removeTarget?.device_id ||
-      removeTarget?.device_uuid}」？ 如果设备仍可被发现，刷新时会再次出现。
+      removeTarget?.device_uuid}{i18n.t("common.question_mark")}
+    {i18n.t("devices.remove_hint")}
   </p>
 
   {#snippet footer()}
@@ -346,10 +362,10 @@
       class="btn-secondary"
       onclick={() => (removeTarget = null)}
     >
-      取消
+      {i18n.t("common.cancel")}
     </button>
     <button type="button" class="btn-danger" onclick={confirmRemove}>
-      移除
+      {i18n.t("common.remove")}
     </button>
   {/snippet}
 </Modal>

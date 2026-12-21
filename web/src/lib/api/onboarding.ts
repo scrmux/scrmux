@@ -1,4 +1,5 @@
 import { authedFetch, extractErrorMessage, readResponseBody } from './http';
+import {i18n} from '../stores/i18n.svelte';
 
 export interface DiscoveredAndroidService {
   name: string;
@@ -73,7 +74,7 @@ function normalizeGameStreamHost(raw: Record<string, unknown>): DiscoveredGameSt
 export async function discoverAndroidApi(signal?: AbortSignal): Promise<DiscoveredAndroidService[]> {
   const res = await authedFetch('/api/android/discover', { method: 'POST', signal });
   const body = await readResponseBody(res);
-  if (!res.ok) throw new Error(extractErrorMessage(body, '扫描 Android 设备失败'));
+  if (!res.ok) throw new Error(extractErrorMessage(body, i18n.t('wizard.android_scan_failed')));
   const list = Array.isArray(body.json?.devices) ? body.json.devices : [];
   return list.map((item) => normalizeAndroidService(item as Record<string, unknown>));
 }
@@ -90,13 +91,13 @@ export async function pairAndroidCodeApi(payload: {
     body: JSON.stringify(payload),
   });
   const body = await readResponseBody(res);
-  if (!res.ok) throw new Error(extractErrorMessage(body, 'Android 配对失败'));
+  if (!res.ok) throw new Error(extractErrorMessage(body, i18n.t('wizard.pair_failed')));
 }
 
 export async function createAndroidQRApi(signal?: AbortSignal): Promise<AndroidQRChallenge> {
   const res = await authedFetch('/api/android/qr', { method: 'POST', signal });
   const body = await readResponseBody(res);
-  if (!res.ok) throw new Error(extractErrorMessage(body, '生成配对二维码失败'));
+  if (!res.ok) throw new Error(extractErrorMessage(body, i18n.t('wizard.android_qr_failed')));
   return {
     service: String(body.json?.service || ''),
     password: String(body.json?.password || ''),
@@ -117,7 +118,7 @@ export async function pairAndroidQRApi(payload: {
     signal,
   });
   const body = await readResponseBody(res);
-  if (!res.ok) throw new Error(extractErrorMessage(body, '二维码配对失败'));
+  if (!res.ok) throw new Error(extractErrorMessage(body, i18n.t('wizard.android_qr_pair_failed')));
 }
 
 export async function connectAndroidApi(payload: {
@@ -131,13 +132,13 @@ export async function connectAndroidApi(payload: {
     body: JSON.stringify(payload),
   });
   const body = await readResponseBody(res);
-  if (!res.ok) throw new Error(extractErrorMessage(body, '连接 Android 设备失败'));
+  if (!res.ok) throw new Error(extractErrorMessage(body, i18n.t('wizard.android_connect_failed')));
 }
 
 export async function discoverGameStreamApi(signal?: AbortSignal): Promise<DiscoveredGameStreamHost[]> {
   const res = await authedFetch('/api/gamestream/discover', { signal });
   const body = await readResponseBody(res);
-  if (!res.ok) throw new Error(extractErrorMessage(body, '扫描 GameStream 主机失败'));
+  if (!res.ok) throw new Error(extractErrorMessage(body, i18n.t('wizard.gamestream_scan_failed')));
   const list = Array.isArray(body.json?.devices) ? body.json.devices : [];
   return list.map((item) => normalizeGameStreamHost(item as Record<string, unknown>));
 }
@@ -154,7 +155,7 @@ export async function pairGameStreamApi(payload: {
     body: JSON.stringify(payload),
   });
   const body = await readResponseBody(res);
-  if (!res.ok) throw new Error(extractErrorMessage(body, 'GameStream 配对失败'));
+  if (!res.ok) throw new Error(extractErrorMessage(body, i18n.t('wizard.gamestream_pair_failed')));
 }
 
 export async function createVncDeviceApi(payload: {
@@ -169,6 +170,6 @@ export async function createVncDeviceApi(payload: {
     body: JSON.stringify(payload),
   });
   const body = await readResponseBody(res);
-  if (!res.ok) throw new Error(extractErrorMessage(body, '创建 VNC 设备失败'));
+  if (!res.ok) throw new Error(extractErrorMessage(body, i18n.t('wizard.vnc_create_failed')));
   return String(body.json?.deviceUUID || '');
 }

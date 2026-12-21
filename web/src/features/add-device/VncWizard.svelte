@@ -2,6 +2,7 @@
   import { createVncDeviceApi } from '../../lib/api/onboarding';
   import { devicesStore } from '../../lib/stores/devices.svelte';
   import { toast } from '../../lib/stores/toast.svelte';
+  import {i18n} from '../../lib/stores/i18n.svelte';
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -17,11 +18,11 @@
     errorMsg = '';
 
     if (!ip.trim()) {
-      errorMsg = '请输入 VNC 主机 IP 地址';
+      errorMsg = i18n.t('wizard.vnc_ip_required');
       return;
     }
     if (!port || port < 1 || port > 65535) {
-      errorMsg = '端口必须在 1 - 65535 之间';
+      errorMsg = i18n.t('common.port_range_error');
       return;
     }
 
@@ -34,10 +35,10 @@
         password,
       });
       await devicesStore.refresh(true);
-      toast.show('VNC 设备已创建', 'success');
+      toast.show(i18n.t('wizard.vnc_created'), 'success');
       onClose();
     } catch (err) {
-      errorMsg = err instanceof Error ? err.message : '创建失败';
+      errorMsg = err instanceof Error ? err.message : i18n.t('common.create_failed');
     } finally {
       saving = false;
     }
@@ -53,30 +54,30 @@
   {/if}
 
   <label class="field">
-    <span>显示名称</span>
-    <input type="text" bind:value={displayName} placeholder="例如：客厅服务器桌面" disabled={saving} />
+    <span>{i18n.t('common.display_name')}</span>
+    <input type="text" bind:value={displayName} placeholder={i18n.t('common.display_name_example')} disabled={saving} />
   </label>
 
   <div class="grid">
     <label class="field">
-      <span>主机 IP</span>
-      <input type="text" bind:value={ip} placeholder="192.168.1.20" disabled={saving} />
+      <span>{i18n.t('wizard.host_ip')}</span>
+      <input type="text" bind:value={ip} placeholder={i18n.t('common.ip_example')} disabled={saving} />
     </label>
     <label class="field">
-      <span>端口</span>
+      <span>{i18n.t('common.port')}</span>
       <input type="number" bind:value={port} min={1} max={65535} disabled={saving} />
     </label>
   </div>
 
   <label class="field">
-    <span>VNC 密码（可选）</span>
-    <input type="password" bind:value={password} placeholder="无密码可留空" disabled={saving} />
+    <span>{i18n.t('wizard.vnc_password_optional')}</span>
+    <input type="password" bind:value={password} placeholder={i18n.t('wizard.vnc_password_placeholder')} disabled={saving} />
   </label>
 
   <div class="actions">
-    <button type="button" class="btn-secondary" onclick={onClose}>取消</button>
+    <button type="button" class="btn-secondary" onclick={onClose}>{i18n.t('common.cancel')}</button>
     <button type="submit" class="btn-primary" disabled={saving}>
-      {saving ? '创建中...' : '创建设备'}
+      {saving ? i18n.t('common.creating') : i18n.t('wizard.vnc_create_btn')}
     </button>
   </div>
 </form>

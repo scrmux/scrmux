@@ -9,7 +9,7 @@
   async function handleLangChange(e: Event) {
     const code = (e.currentTarget as HTMLSelectElement).value;
     await i18n.setLang(code);
-    toast.show(i18n.t('saved', '语言设置已更新'), 'success');
+    toast.show(i18n.t('common.saved'), 'success');
   }
 
   function handleClearStorage() {
@@ -17,22 +17,22 @@
       localStorage.clear();
       window.location.reload();
     } catch {
-      toast.show(i18n.t('clear_local_storage_failed', '清空本地存储失败'), 'error');
+      toast.show(i18n.t('settings.clear_storage_failed'), 'error');
     }
   }
 </script>
 
 <section class="page">
   <header class="page-header">
-    <h1>常规设置</h1>
-    <p class="subtitle">管理界面语言、主题外观与本地缓存数据</p>
+    <h1>{i18n.t('nav.settings_general')}</h1>
+    <p class="subtitle">{i18n.t('settings.general_subtitle')}</p>
   </header>
 
   <div class="card">
     <div class="row">
       <div>
-        <div class="row-title">界面语言</div>
-        <div class="row-desc">控制台与串流页共享此语言设置</div>
+        <div class="row-title">{i18n.t('settings.language')}</div>
+        <div class="row-desc">{i18n.t('settings.language_desc')}</div>
       </div>
       <select value={i18n.lang} onchange={handleLangChange}>
         {#each i18n.locales as locale (locale.code)}
@@ -45,29 +45,29 @@
 
     <div class="row">
       <div>
-        <div class="row-title">界面主题</div>
-        <div class="row-desc">切换暗色、浅色或跟随系统外观</div>
+        <div class="row-title">{i18n.t('settings.theme')}</div>
+        <div class="row-desc">{i18n.t('settings.theme_desc')}</div>
       </div>
       <select
         value={app.theme}
         onchange={(e) => app.setTheme((e.currentTarget as HTMLSelectElement).value as ThemeMode)}
       >
-        <option value="dark">暗色</option>
-        <option value="light">浅色</option>
-        <option value="system">跟随系统</option>
+        <option value="dark">{i18n.t('settings.theme_dark')}</option>
+        <option value="light">{i18n.t('settings.theme_light')}</option>
+        <option value="system">{i18n.t('settings.theme_system')}</option>
       </select>
     </div>
   </div>
 
   <div class="card danger-card">
-    <div class="danger-title">数据与维护</div>
+    <div class="danger-title">{i18n.t('settings.maintenance_title')}</div>
     <div class="row">
       <div>
-        <div class="row-title">{i18n.t('clear_local_storage', '清空本地存储')}</div>
-        <div class="row-desc">重置所有保存在浏览器的全局参数、设备独立配置、忽略列表与主题偏好</div>
+        <div class="row-title">{i18n.t('settings.clear_storage')}</div>
+        <div class="row-desc">{i18n.t('settings.clear_storage_desc')}</div>
       </div>
       <button type="button" class="btn-danger-outline" onclick={() => (confirmClearOpen = true)}>
-        清空本地数据
+        {i18n.t('settings.clear_storage_btn')}
       </button>
     </div>
   </div>
@@ -75,11 +75,11 @@
 
 <Modal
   open={confirmClearOpen}
-  title={i18n.t('clear_local_storage', '清空本地存储')}
+  title={i18n.t('settings.clear_storage')}
   onClose={() => (confirmClearOpen = false)}
 >
   <p class="confirm-text">
-    {i18n.t('confirm_clear_local_storage', '确定要清空所有本地保存的全局与设备配置吗？清空后页面将重新加载。')}
+    {i18n.t('settings.clear_storage_confirm')}
   </p>
 
   {#snippet footer()}

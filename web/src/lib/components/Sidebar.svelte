@@ -1,6 +1,7 @@
 <script lang="ts">
   import { slide } from 'svelte/transition';
   import { app, type ConsoleRoute } from '../stores/app.svelte';
+  import { i18n } from '../stores/i18n.svelte';
 
   let settingsExpanded = $state(true);
   let isSettingsActive = $derived(app.route.startsWith('/settings/'));
@@ -31,7 +32,7 @@
       onclick={() => go('/devices')}
     >
       <span class="icon">devices</span>
-      <span>设备</span>
+      <span>{i18n.t('nav.devices')}</span>
     </button>
 
     <button
@@ -39,7 +40,7 @@
       onclick={() => go('/store')}
     >
       <span class="icon">extension</span>
-      <span>插件商店</span>
+      <span>{i18n.t('nav.store')}</span>
     </button>
 
     <div class="nav-group">
@@ -48,7 +49,7 @@
         onclick={() => (settingsExpanded = !settingsExpanded)}
       >
         <span class="icon">settings</span>
-        <span class="label">设置</span>
+        <span class="label">{i18n.t('nav.settings')}</span>
         <span class={['icon chevron', { rotated: settingsExpanded }]}>expand_more</span>
       </button>
 
@@ -58,20 +59,20 @@
             class={['sub-item', { active: app.route === '/settings/general' }]}
             onclick={() => go('/settings/general')}
           >
-            常规设置
+            {i18n.t('nav.settings_general')}
           </button>
           <button
             class={['sub-item', { active: app.route === '/settings/stream' }]}
             onclick={() => go('/settings/stream')}
           >
-            默认串流参数
+            {i18n.t('nav.settings_stream')}
           </button>
           {#if app.canManageAccount}
             <button
               class={['sub-item', { active: app.route === '/settings/account' }]}
               onclick={() => go('/settings/account')}
             >
-              账户与安全
+              {i18n.t('nav.settings_account')}
             </button>
           {/if}
         </div>
@@ -83,7 +84,7 @@
     {#if app.canManageAccount}
       <button class="nav-item logout" onclick={() => app.logout()}>
         <span class="icon">logout</span>
-        <span>退出登录</span>
+        <span>{i18n.t('nav.logout')}</span>
       </button>
     {/if}
     {#if app.bootstrap.version}

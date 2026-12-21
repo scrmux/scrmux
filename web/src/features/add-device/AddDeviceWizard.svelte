@@ -8,6 +8,7 @@
   import GameStreamWizard from './GameStreamWizard.svelte';
   import VncWizard from './VncWizard.svelte';
   import type { Device } from '../../lib/types/device';
+  import { i18n } from '../../lib/stores/i18n.svelte';
 
   let {
     kind,
@@ -20,9 +21,9 @@
   } = $props();
 
   const titles: Record<AddDeviceKind, string> = {
-    android: '添加 Android 设备',
-    gamestream: '配对 GameStream 主机',
-    vnc: '创建 VNC 设备',
+    android: i18n.t('wizard.android_title'),
+    gamestream: i18n.t('wizard.gamestream_title'),
+    vnc: i18n.t('wizard.vnc_title'),
   };
 </script>
 

@@ -7,6 +7,7 @@ import {
   renameDeviceApi,
 } from '../api/devices';
 import { toast } from './toast.svelte';
+import { i18n } from './i18n.svelte';
 
 const POLL_INTERVAL_MS = 3000;
 const IGNORED_STORAGE_KEY = 'scrmux_ignored_devices';
@@ -109,11 +110,11 @@ function createDevicesStore() {
       }
 
       if (!silent) {
-        toast.show(`已刷新，发现 ${list.length} 台设备`, 'success');
+        toast.show(`Refreshed. Found: ${list.length} devices`, 'success');
       }
     } catch (err) {
-      error = err instanceof Error ? err.message : '获取设备列表失败';
-      toast.show('获取设备列表失败', 'error');
+      error = err instanceof Error ? err.message : 'Failed to fetch device list';
+      toast.show('Failed to fetch device list', 'error');
     } finally {
       if (gen === generation) loading = false;
     }
@@ -139,10 +140,10 @@ function createDevicesStore() {
   function toggleIgnore(uuid: string) {
     if (ignoredIds.has(uuid)) {
       ignoredIds.delete(uuid);
-      toast.show('已取消忽略');
+      toast.show(i18n.t('devices.unignored'));
     } else {
       ignoredIds.add(uuid);
-      toast.show('设备已忽略');
+      toast.show(i18n.t('devices.ignored'));
     }
     persistIgnored();
   }
@@ -155,9 +156,9 @@ function createDevicesStore() {
       generation += 1;
       devices = devices.filter((d) => d.device_uuid !== uuid);
       streamingMap.delete(uuid);
-      toast.show('已从列表移除', 'success');
+      toast.show(i18n.t('devices.removed'), 'success');
     } catch (err) {
-      toast.show(`移除失败: ${err instanceof Error ? err.message : '未知错误'}`, 'error');
+      toast.show(`Rename failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
     } finally {
       removingIds.delete(uuid);
     }
@@ -169,7 +170,7 @@ function createDevicesStore() {
     devices = devices.map((d) =>
       d.device_uuid === uuid ? { ...d, device_display_name: trimmed } : d
     );
-    toast.show('显示名称已更新', 'success');
+    toast.show(i18n.t('devices.rename_updated'), 'success');
   }
 
   const ignoredCount = $derived(

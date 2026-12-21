@@ -4,6 +4,7 @@
   import { configStore, normalizeDriverValues } from '../stores/config.svelte';
   import { toast } from '../stores/toast.svelte';
   import type { Device } from '../types/device';
+  import { i18n } from '../stores/i18n.svelte';
 
   let {
     device,
@@ -69,7 +70,7 @@
       { ...universalOverrides },
       { ...driverValues }
     );
-    toast.show('设备配置已保存', 'success');
+    toast.show(i18n.t('devices.config_saved'), 'success');
     onClose();
   }
 
@@ -78,39 +79,39 @@
     configStore.resetDeviceConfig(device.device_uuid);
     universalOverrides = {};
     driverValues = { ...configStore.getDriverFormValues(device.device_uuid, device.device_type) };
-    toast.show('已恢复为全局默认配置');
+    toast.show(i18n.t('devices.config_reset'));
   }
 </script>
 
 <Modal
   open={Boolean(device)}
   title={mode === 'remote'
-    ? `远端串流配置 · ${device?.device_display_name || device?.device_id || ''}`
-    : `配置设备 · ${device?.device_display_name || device?.device_id || ''}`}
+    ? `Remote · ${device?.device_display_name || device?.device_id || ''}`
+    : `Configure · ${device?.device_display_name || device?.device_id || ''}`}
   width="560px"
   {onClose}
 >
   {#if loading}
-    <p class="empty">正在加载参数定义...</p>
+    <p class="empty">Loading...</p>
   {:else if mode === 'remote'}
     <div class="sections">
       {#if remoteUniSchema.length > 0}
         <section>
-          <h3>通用串流参数（只读）</h3>
+          <h3>{i18n.t('devices.config_universal_readonly')}</h3>
           <SchemaForm schema={remoteUniSchema} values={remoteConfig} readonly />
         </section>
       {/if}
 
       {#if drvSchema.length > 0}
         <section>
-          <h3>{device?.device_type?.toUpperCase()} 驱动参数（只读）</h3>
+          <h3>{device?.device_type?.toUpperCase()} {i18n.t('devices.config_driver_readonly')}</h3>
           <SchemaForm schema={drvSchema} values={remoteDriverValues} readonly />
         </section>
       {/if}
 
       {#if remoteExtraEntries.length > 0}
         <section>
-          <h3>运行时参数</h3>
+          <h3>{i18n.t('devices.config_runtime_title')}</h3>
           <div class="remote-list">
             {#each remoteExtraEntries as [k, v] (k)}
               <div class="kv">
@@ -125,7 +126,7 @@
   {:else}
     <div class="sections">
       <section>
-        <h3>通用参数（留空继承全局）</h3>
+        <h3>{i18n.t('devices.config_universal_title')}</h3>
         <SchemaForm
           schema={uniSchema}
           bind:values={universalOverrides}
@@ -136,7 +137,7 @@
 
       {#if drvSchema.length > 0}
         <section>
-          <h3>{device?.device_type?.toUpperCase()} 驱动参数</h3>
+          <h3>{device?.device_type?.toUpperCase()} {i18n.t('devices.config_driver_title')}</h3>
           <SchemaForm schema={drvSchema} bind:values={driverValues} />
         </section>
       {/if}
@@ -145,12 +146,12 @@
 
   {#snippet footer()}
     {#if mode === 'edit'}
-      <button type="button" class="btn-ghost" onclick={handleReset}>恢复默认</button>
+      <button type="button" class="btn-ghost" onclick={handleReset}>{i18n.t('common.reset_defaults')}</button>
       <div class="spacer"></div>
-      <button type="button" class="btn-secondary" onclick={onClose}>取消</button>
-      <button type="button" class="btn-primary" onclick={handleSave}>保存配置</button>
+      <button type="button" class="btn-secondary" onclick={onClose}>{i18n.t('common.cancel')}</button>
+      <button type="button" class="btn-primary" onclick={handleSave}>{i18n.t('common.save')}</button>
     {:else}
-      <button type="button" class="btn-secondary" onclick={onClose}>关闭</button>
+      <button type="button" class="btn-secondary" onclick={onClose}>{i18n.t('common.close')}</button>
     {/if}
   {/snippet}
 </Modal>

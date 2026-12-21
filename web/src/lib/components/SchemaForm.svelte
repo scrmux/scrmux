@@ -36,9 +36,9 @@
   function formatFallback(param: ConfigParamSchema): string {
     const fb = globalFallbackValues[param.name];
     if (param.type === 'boolean') {
-      return isChecked(fb) ? '开启' : '关闭';
+      return isChecked(fb) ? i18n.t('common.enabled') : i18n.t('common.disabled');
     }
-    if (fb === undefined || fb === null || fb === '') return '默认';
+    if (fb === undefined || fb === null || fb === '') return i18n.t('common.default');
     const text = String(fb);
     return param.name.includes('codec') || param.name.includes('protocol')
       ? text.toUpperCase()
@@ -52,7 +52,7 @@
 </script>
 
 {#if schema.length === 0}
-  <p class="empty">当前没有可配置的参数</p>
+  <p class="empty">{i18n.t('devices.config_empty')}</p>
 {:else}
   <div class="schema-form">
     {#each schema as param (param.name)}
@@ -62,10 +62,10 @@
         <div class="meta">
           <div class="label-line">
             <label class="label" for={`param-${param.name}`}>
-              {i18n.t(param.name, param.label || param.name)}
+              {i18n.t(param.name)}
             </label>
             {#if allowEmptyInherit && !isInherited}
-              <span class="override-badge">已覆盖</span>
+              <span class="override-badge">{i18n.t('devices.config_overridden')}</span>
             {/if}
           </div>
           {#if param.description}
@@ -90,7 +90,7 @@
               }}
             >
               {#if allowEmptyInherit}
-                <option value="">跟随全局（{formatFallback(param)}）</option>
+                <option value="">{i18n.t('devices.config_follow_global')}({formatFallback(param)})</option>
               {/if}
               {#each param.options! as opt (optionValue(opt))}
                 <option value={optionValue(opt)}>{optionLabel(opt)}</option>
@@ -112,9 +112,9 @@
                   }
                 }}
               >
-                <option value="">跟随全局（{formatFallback(param)}）</option>
-                <option value="true">开启</option>
-                <option value="false">关闭</option>
+                <option value="">{i18n.t('devices.config_follow_global')}（{formatFallback(param)}）</option>
+                <option value="true">{i18n.t('common.enabled')}</option>
+                <option value="false">{i18n.t('common.disabled')}</option>
               </select>
             {:else}
               <input
@@ -154,7 +154,7 @@
               min={param.min}
               max={param.max}
               step={param.step}
-              placeholder={allowEmptyInherit ? `跟随全局（${formatFallback(param)}）` : ''}
+              placeholder={allowEmptyInherit ? i18n.t('devices.config_follow_global') + `（${formatFallback(param)}）` : ''}
               value={isUnset(values[param.name]) ? '' : String(values[param.name])}
               oninput={(e) => {
                 const raw = (e.currentTarget as HTMLInputElement).value;
@@ -170,7 +170,7 @@
               id={`param-${param.name}`}
               type="text"
               disabled={readonly}
-              placeholder={allowEmptyInherit ? `跟随全局（${formatFallback(param)}）` : ''}
+              placeholder={allowEmptyInherit ? i18n.t('devices.config_follow_global') + `（${formatFallback(param)}）` : ''}
               value={isUnset(values[param.name]) ? '' : String(values[param.name])}
               oninput={(e) => {
                 const raw = (e.currentTarget as HTMLInputElement).value;

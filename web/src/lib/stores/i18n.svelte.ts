@@ -23,7 +23,7 @@ function createI18nStore() {
     const hit = cache.get(code);
     if (hit) return hit;
     try {
-      const res = await fetch(`/static/locales/${encodeURIComponent(code)}.json`);
+      const res = await fetch(`/static/locales/console/${encodeURIComponent(code)}.json`);
       if (!res.ok) return {};
       const data = (await res.json()) as Record<string, string>;
       cache.set(code, data);
@@ -75,12 +75,8 @@ function createI18nStore() {
     syncHtmlLang(code);
   }
 
-  function t(key: string, fallback?: string, params?: Record<string, string | number>): string {
-    const raw = currentDict[key] ?? fallbackDict[key] ?? fallback ?? key;
-    if (!params) return raw;
-    return raw.replace(/\{(\w+)\}/g, (match, name) =>
-      Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
-    );
+  function t(key: string): string {
+    return currentDict[key] ?? fallbackDict[key] ?? key;
   }
 
   return {
