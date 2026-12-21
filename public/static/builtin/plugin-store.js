@@ -33,6 +33,7 @@ export default definePlugin({
         const btn = ctx.ui.addButton({
             id: 'pluginStoreToggleBtn',
             onClick: () => store.toggle(),
+            // onClick: () => window.open('/console/store', '_blank', 'noopener,noreferrer'),
         });
         store.attachToggleButton(btn);
         store.bindManagerSubscription();

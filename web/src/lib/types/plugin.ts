@@ -18,6 +18,9 @@ export interface PluginManifest {
   description?: string;
   author?: string;
   icon?: string;
+  iconPath?: string;
+  scope?: 'session' | 'global';
+  exclusiveSlots?: string[];
   category?: string;
   tags?: string[];
   entryUrl?: string;

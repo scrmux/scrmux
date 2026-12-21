@@ -224,6 +224,7 @@
                         <div class="card-head">
                             <PluginIcon
                                 icon={plugin.icon}
+                                iconPath={plugin.iconPath}
                                 name={plugin.name || plugin.id}
                             />
                             <div class="head-meta">
@@ -376,6 +377,7 @@
                             <div class="card-head">
                                 <PluginIcon
                                     icon={rec.manifest.icon}
+                                    iconPath={rec.manifest.iconPath}
                                     name={rec.manifest.name || rec.id}
                                 />
                                 <div class="head-meta">
@@ -487,6 +489,7 @@
                         <div class="card-head">
                             <PluginIcon
                                 icon={rec.manifest.icon}
+                                iconPath={rec.manifest.iconPath}
                                 name={rec.manifest.name || rec.id}
                             />
                             <div class="head-meta">

@@ -30,7 +30,7 @@
   {#if plugin}
     <div class="detail">
       <div class="hero">
-        <PluginIcon icon={plugin.icon} name={plugin.name || plugin.id} size={52} />
+        <PluginIcon icon={plugin.icon} iconPath={plugin.iconPath} name={plugin.name || plugin.id} size={52} />
         <div class="hero-meta">
           <div class="title-row">
             <h3>{plugin.name || plugin.id}</h3>

@@ -5,7 +5,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 function resolveBackendFromConfig(): string | undefined {
     for (const rel of ['../data/config.yml', '../config.yml']) {
-        const file = path.resolve(__dirname, rel);
+        const file = path.resolve(import.meta.dirname, rel);
         if (!fs.existsSync(file)) continue;
 
         const text = fs.readFileSync(file, 'utf-8');

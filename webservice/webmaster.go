@@ -102,15 +102,7 @@ func (wm *WebMaster) setRouter() {
 	r.GET("/", func(ctx *gin.Context) {
 		ctx.Redirect(302, "/console")
 	})
-	r.GET("/version", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"version":    consts.VERSION,
-			"commit":     consts.COMMIT,
-			"build_time": consts.BUILD_TIME,
-		})
-	})
 
-	r.GET("/login", wm.handleLoginUI)
 	r.POST("/api/login", wm.handleLogin)
 	r.POST("/api/passkey/login/begin", wm.handlePasskeyLoginBegin)
 	r.POST("/api/passkey/login/finish", wm.handlePasskeyLoginFinish)
@@ -143,6 +135,7 @@ func (wm *WebMaster) setRouter() {
 
 	// /unlock 改为返回 Svelte SPA（/login 与 /setup 的重定向逻辑保留在原 handler 内）
 	r.GET("/unlock", wm.serveConsoleIndex)
+	r.GET("/login", wm.serveConsoleIndex)
 
 	r.Use(wm.HybridAuthMiddleware())
 	r.GET("/console", wm.serveConsoleIndex)
