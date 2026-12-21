@@ -18,9 +18,11 @@
 ## Scrmux v2.7.0
 
 > **⚠️ Breaking Change (Docker): Default data directory changed from `./data` to `/data`**
+> 
 > **⚠️ 破坏性变更（Docker）：容器内默认 data 目录由 `./data` 改为 `/data`**
 >
 > When upgrading your container, make sure to update the container-side mount path in your `docker-compose.yml` from `./data` to `/data` so your existing `config.yml`, `scrmux.db`, and state are preserved:
+> 
 > 升级 / 重建容器时，请记得将 `docker-compose.yml` 中容器内的挂载路径从 `./data` 改为 `/data`，以免丢失现有 `config.yml` 与 `scrmux.db` 等数据：
 >
 > Before: 修改前：
@@ -97,6 +99,7 @@ services:
     devices:
       - /dev/dri:/dev/dri
     volumes:
+      - /dev/bus/usb:/dev/bus/usb
       - ./data:/data
     environment:
       - TLS=true
@@ -232,6 +235,7 @@ services:
     devices:
       - /dev/dri:/dev/dri
     volumes:
+      - /dev/bus/usb:/dev/bus/usb
       - ./data:/data
     environment:
       - TLS=true
