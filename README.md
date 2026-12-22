@@ -15,6 +15,29 @@
   <img src="https://img.shields.io/badge/AI-WebSR%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
 </p>
 
+## Scrmux v2.7.0
+
+> **⚠️ Breaking Change (Docker): Default data directory changed from `./data` to `/data`**
+> 
+> **⚠️ 破坏性变更（Docker）：容器内默认 data 目录由 `./data` 改为 `/data`**
+>
+> When upgrading your container, make sure to update the container-side mount path in your `docker-compose.yml` from `./data` to `/data` so your existing `config.yml`, `scrmux.db`, and state are preserved:
+> 
+> 升级 / 重建容器时，请记得将 `docker-compose.yml` 中容器内的挂载路径从 `./data` 改为 `/data`，以免丢失现有 `config.yml` 与 `scrmux.db` 等数据：
+>
+> Before: 修改前：
+> ```yaml
+> volumes:
+>   - /dev/bus/usb:/dev/bus/usb
+>   - ./data:./data
+> ```
+>
+> After: 修改后：
+> ```yaml
+> volumes:
+>   - /dev/bus/usb:/dev/bus/usb
+>   - ./data:/data
+> ```
 
 > **The unified, zero-client streaming hub for all your screens—built for both humans and AI agents.**
 
@@ -76,6 +99,7 @@ services:
     devices:
       - /dev/dri:/dev/dri
     volumes:
+      - /dev/bus/usb:/dev/bus/usb
       - ./data:/data
     environment:
       - TLS=true
@@ -83,6 +107,8 @@ services:
 ```
 
 You might also change/add options in `data/config.yml`
+
+After configured, visit `/setup` to create a account.
 </details>
 
 
@@ -127,7 +153,7 @@ curl -fL https://github.com/scrmux/scrmux/releases/latest/download/scrmux-linux-
 curl -fsSL https://raw.githubusercontent.com/huonwe/scrmux/main/config.yml -o ./data/config.yml
 chmod +x scrmux
 
-# 3. Start scrmux and enable tls (visit https://<your-ip>:8081):
+# 3. Start scrmux and enable tls (visit https://<your-ip>:8081/setup):
 ./scrmux --tls
 ```
 
@@ -162,6 +188,8 @@ If you forget the password, run `./scrmux -D ./data --reset-password <username>`
 
 ## 🚀 Usage
 
+After configured, visit `/setup` to create a account.
+
 ### Option 1: Use Pre-built Binary
 
 Download the latest binary from the [Releases](https://github.com/huonwe/scrmux/releases) page.
@@ -181,7 +209,7 @@ adb connect <your Android device IP>
 ./scrmux --tls
 ```
 
-Then open your browser and visit: `https://<ip_listen>:<port_listen>`
+Then open your browser and visit: `https://<ip_listen>:<port_listen>/setup`
 
 ### Option 2: Build from Source
 
@@ -207,6 +235,7 @@ services:
     devices:
       - /dev/dri:/dev/dri
     volumes:
+      - /dev/bus/usb:/dev/bus/usb
       - ./data:/data
     environment:
       - TLS=true
