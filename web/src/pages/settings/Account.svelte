@@ -174,14 +174,14 @@
 
   {#if !app.canManageAccount}
     <div class="card">
-      <p class="muted">当前为 Demo 模式或 PIN 快捷登录，无法修改管理员账户安全设置。请使用管理员账号重新登录。</p>
+      <p class="muted">PIN login is not allowed for changing account settings.</p>
     </div>
   {:else if loading && !account}
-    <div class="card"><p class="muted">正在加载账户信息...</p></div>
+    <div class="card"><p class="muted">Loading account information...</p></div>
   {:else if loadError}
     <div class="card">
       <p class="err-text">{loadError}</p>
-      <button type="button" class="btn-secondary" onclick={loadAccount}>重试</button>
+      <button type="button" class="btn-secondary" onclick={loadAccount}>Retry</button>
     </div>
   {:else if account}
     <!-- 基本信息与密码登录开关 -->
@@ -201,9 +201,9 @@
           <div class="row-title">{i18n.t('account.password_login_toggle')}</div>
           <div class="row-desc">
             {#if account.password_enabled}
-              关闭后将仅允许通过 Passkey 登录（需先在当前 HTTPS 域名绑定至少一个 Passkey）
+              {i18n.t('account.password_login_enabled')}
             {:else}
-              当前已禁用密码登录，仅支持 Passkey 登录
+              {i18n.t('account.password_login_disabled')}
             {/if}
           </div>
         </div>
@@ -213,7 +213,7 @@
           checked={account.password_enabled}
           disabled={toggleBusy || (account.password_enabled && !canDisablePassword)}
           title={account.password_enabled && !canDisablePassword
-            ? '请先在当前 HTTPS 域名绑定至少一个 Passkey'
+            ? 'Please bind at least one Passkey on the current HTTPS domain before disabling password login'
             : ''}
           onchange={(e) => handleTogglePasswordLogin((e.currentTarget as HTMLInputElement).checked)}
         />
@@ -231,16 +231,16 @@
           type="button"
           class="btn-primary"
           disabled={!passkeySupport.supported}
-          title={passkeySupport.reason || '添加新 Passkey'}
+          title={passkeySupport.reason || 'Add new Passkey'}
           onclick={() => (addKeyOpen = true)}
         >
           <span class="icon">add</span>
-          <span>添加 Passkey</span>
+          <span>Add Passkey</span>
         </button>
       </div>
 
       {#if !passkeySupport.supported}
-        <div class="notice">{passkeySupport.reason}</div>
+        <div class="notice">{passkeySupport.reason || 'Passkey not supported'}</div>
       {/if}
 
       {#if account.passkeys.length === 0}
@@ -257,7 +257,7 @@
                   <div class="key-meta">
                     <span class="mono">{key.rp_id}</span>
                     <span>·</span>
-                    <span>创建于 {formatDate(key.created_at)}</span>
+                    <span>{i18n.t('created_at')} {formatDate(key.created_at)}</span>
                   </div>
                 </div>
               </div>
@@ -265,7 +265,7 @@
                 type="button"
                 class="btn-icon-danger"
                 disabled={isLastRequired}
-                title={isLastRequired ? '请先启用密码登录再删除最后一个 Passkey' : '删除此 Passkey'}
+                title={isLastRequired ? 'Please enable password login before deleting the last Passkey' : 'Delete this Passkey'}
                 onclick={() => (deleteTarget = key)}
               >
                 <span class="icon">delete</span>
@@ -318,7 +318,7 @@
 </section>
 
 <!-- 添加 Passkey 弹窗 -->
-<Modal open={addKeyOpen} title="添加 Passkey" onClose={() => (addKeyOpen = false)}>
+<Modal open={addKeyOpen} title="Add Passkey" onClose={() => (addKeyOpen = false)}>
   <form class="modal-form" onsubmit={handleRegisterPasskey}>
     <label class="field">
       <span>{i18n.t('account.passkey_name_label')}</span>
@@ -334,7 +334,7 @@
   </form>
 
   {#snippet footer()}
-    <button type="button" class="btn-secondary" onclick={() => (addKeyOpen = false)}>取消</button>
+    <button type="button" class="btn-secondary" onclick={() => (addKeyOpen = false)}>{i18n.t('common.cancel')}</button>
     <button
       type="button"
       class="btn-primary"
