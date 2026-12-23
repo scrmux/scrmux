@@ -312,7 +312,7 @@ function createPluginsStore() {
 
         registry.saveExternalRecords(nextList);
         installed = nextList;
-        toast.show(`已更新「${remote.name || pluginId}」至 v${remote.version}`, 'success');
+        toast.show(`Updated 「${remote.name || pluginId}」 to v${remote.version}`, 'success');
     }
 
     function updateAllPlugins() {
@@ -331,7 +331,7 @@ function createPluginsStore() {
             disabledIds.add(pluginId);
         }
         registry.saveDisabledIds(disabledIds);
-        toast.show(enabled ? '插件已启用' : '插件已禁用');
+        toast.show(enabled ? 'Plugin enabled' : 'Plugin disabled');
     }
 
     function uninstallPlugin(pluginId: string, clearData = false) {
@@ -344,7 +344,7 @@ function createPluginsStore() {
             storageStore.clear(pluginId, { purgeCache: true });
         }
         installed = nextList;
-        toast.show('插件已卸载', 'success');
+        toast.show('Plugin uninstalled', 'success');
     }
 
     async function installDevPlugin(rawUrl: string, customId = '', customName = '') {
@@ -371,10 +371,10 @@ function createPluginsStore() {
 
         const id = (customId.trim() || probedManifest?.id || '').trim();
         if (!id) {
-            throw new Error('未能自动探测插件 ID，请手动填写插件 ID 后重试');
+            throw new Error('Failed to automatically detect plugin ID, please manually enter the plugin ID and try again');
         }
         if (id.startsWith('scrmux.builtin.')) {
-            throw new Error('外部开发插件 ID 不能以 scrmux.builtin. 开头');
+            throw new Error('External development plugin ID cannot start with scrmux.builtin.');
         }
 
         const manifest: PluginManifest = {
@@ -401,7 +401,7 @@ function createPluginsStore() {
         disabledIds.delete(id);
         registry.saveDisabledIds(disabledIds);
         installed = nextList;
-        toast.show(`开发插件「${manifest.name}」已安装`, 'success');
+        toast.show(`Development plugin 「${manifest.name}」 installed`, 'success');
     }
 
     async function updateRegistryUrl(nextUrl: string) {
@@ -417,7 +417,7 @@ function createPluginsStore() {
             registryUrl = trimmed;
         }
         await refreshCatalog(true);
-        toast.show('插件源地址已更新', 'success');
+        toast.show('Source URL updated', 'success');
     }
 
     function getPluginSettingsData(pluginId: string): Record<string, unknown> {
@@ -427,13 +427,13 @@ function createPluginsStore() {
     function savePluginSettingsData(pluginId: string, values: Record<string, unknown>) {
         if (!storageStore) return;
         storageStore.setData(pluginId, values);
-        toast.show('插件配置已保存（已实时同步至串流页）', 'success');
+        toast.show('Plugin settings saved (synchronized to the streaming page in real time)', 'success');
     }
 
     function resetPluginSettingsData(pluginId: string): Record<string, unknown> {
         if (!storageStore) return {};
         const defaults = storageStore.resetToDefaults(pluginId);
-        toast.show('已恢复插件默认配置');
+        toast.show('Plugin settings reset to defaults');
         return defaults;
     }
 

@@ -187,7 +187,7 @@
               class="btn-primary"
               onclick={() => pluginsStore.updatePlugin(pluginId)}
             >
-              更新 v{updateTarget.version}
+              Update v{updateTarget.version}
             </button>
           {:else}
             <button
@@ -215,7 +215,7 @@
             class="btn-primary"
             onclick={() => pluginsStore.updatePlugin(pluginId)}
           >
-            更新 v{updateTarget.version}
+            Update v{updateTarget.version}
           </button>
         {/if}
         {#if record}

@@ -116,7 +116,7 @@
       account = { ...account, password_enabled: nextEnabled };
       toast.show(nextEnabled ? i18n.t('account.password_login_enabled') : i18n.t('account.password_login_disabled'), 'success');
     } catch (err) {
-      toast.show(err instanceof Error ? err.message : '更新失败', 'error');
+      toast.show(err instanceof Error ? err.message : 'Failed', 'error');
     } finally {
       toggleBusy = false;
     }
