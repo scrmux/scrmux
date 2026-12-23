@@ -205,7 +205,7 @@ function createPluginsStore() {
             catalog = result.plugins;
             stats = result.stats;
         } catch (err) {
-            catalogError = err instanceof Error ? err.message : '加载插件目录失败';
+            catalogError = err instanceof Error ? err.message : 'Failed to load plugin catalog';
         } finally {
             loadingCatalog = false;
         }
@@ -260,7 +260,7 @@ function createPluginsStore() {
     function installFromCatalog(plugin: PluginManifest) {
         if (!client || !registry) return;
         if (!plugin.id || !plugin.entryUrl) {
-            toast.show('插件缺少有效的入口地址', 'error');
+            toast.show('Plugin is missing a valid entry URL', 'error');
             return;
         }
 
@@ -286,7 +286,7 @@ function createPluginsStore() {
         installed = nextList;
 
         void client.reportInstall(plugin.id);
-        toast.show(`已安装「${plugin.name || plugin.id}」`, 'success');
+        toast.show(`Installed 「${plugin.name || plugin.id}」`, 'success');
     }
 
     function updatePlugin(pluginId: string) {
