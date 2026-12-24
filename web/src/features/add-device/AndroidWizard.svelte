@@ -47,7 +47,7 @@
   // Step 2: 连接状态
   let connecting = $state(false);
   let manualConnIp = $state('');
-  let manualConnPort = $state('5555');
+  let manualConnPort = $state('');
 
   // Step 3: 已连接的设备
   let connectedDevice = $state<Device | null>(null);
@@ -226,11 +226,11 @@
 
 <div class="wizard">
   <div class="stepper">
-    <span class={['step', { active: step === 'pair', done: step !== 'pair' }]}>1. 配对</span>
+    <span class={['step', { active: step === 'pair', done: step !== 'pair' }]}>{i18n.t('wizard.step_android_pair')}</span>
     <span class="arrow">→</span>
-    <span class={['step', { active: step === 'connect', done: step === 'done' }]}>2. 连接</span>
+    <span class={['step', { active: step === 'connect', done: step === 'done' }]}>{i18n.t('wizard.step_android_connect')}</span>
     <span class="arrow">→</span>
-    <span class={['step', { active: step === 'done' }]}>3. 完成</span>
+    <span class={['step', { active: step === 'done' }]}>{i18n.t('wizard.step_android_done')}</span>
   </div>
 
   {#if errorMsg}
@@ -291,7 +291,7 @@
       <div class="accordion">
         <button type="button" class="acc-trigger" onclick={() => (qrOpen = !qrOpen)}>
           <span class="icon">{qrOpen ? 'expand_more' : 'chevron_right'}</span>
-          <span>使用二维码配对</span>
+          <span>{i18n.t('wizard.android_pair_use_qr')}</span>
         </button>
         {#if qrOpen}
           <div class="acc-body qr-box" transition:slide={{ duration: 150 }}>
@@ -307,7 +307,7 @@
       <div class="accordion">
         <button type="button" class="acc-trigger" onclick={() => (manualPairOpen = !manualPairOpen)}>
           <span class="icon">{manualPairOpen ? 'expand_more' : 'chevron_right'}</span>
-          <span>手动输入配对地址</span>
+          <span>{i18n.t('wizard.android_pair_manual')}</span>
         </button>
         {#if manualPairOpen}
           <div class="acc-body manual-grid" transition:slide={{ duration: 150 }}>

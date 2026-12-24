@@ -12,7 +12,7 @@ const CONSOLE_ENTRIES = {
   nav_settings: { en: 'Settings', zh: '设置', ja: '設定' },
   nav_settings_general: { en: 'General', zh: '常规设置', ja: '一般設定' },
   nav_settings_stream: { en: 'Stream Defaults', zh: '默认串流参数', ja: 'デフォルト配信設定' },
-  nav_settings_account: { en: 'Account & Security', zh: '账户与安全', ja: 'アカウントとセキュリティ' },
+  nav_settings_account: { en: 'Account', zh: '账户', ja: 'アカウント' },
   nav_logout: { en: 'Log out', zh: '退出登录', ja: 'ログアウト' },
 
   // Common Actions & States
