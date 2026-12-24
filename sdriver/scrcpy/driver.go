@@ -193,9 +193,18 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	// da.adbClient.cancel()
 	log.Printf("[scrcpy] driver config: %v", config)
 	// video_codec_options_webrtc := "max-bframes=0"
-	max_size, err := strconv.Atoi(config["max_size"])
-	if err != nil {
+	var max_size int
+	switch config["video_quality"] {
+	case "720p":
+		max_size = 1280
+	case "1080p":
+		max_size = 1920
+	case "1440p":
+		max_size = 2560
+	case "2160p":
 		max_size = 3840
+	default:
+		max_size = 1920
 	}
 	max_fps, err := strconv.Atoi(config["max_fps"])
 	if err != nil {
@@ -270,12 +279,7 @@ func New(config map[string]string) (_ *ScrcpyDriver, retErr error) {
 	// 	log.Println("User requested to disable video codec options, ignoring all codec options.")
 	// }
 	if config["new_display"] == "true" {
-		options["new_display"] = config["resolution"]
-		// if config["start_app"] != "" {
-		// 	options["start_app"] = config["start_app"]
-		// }
-		// log.Printf("Using new virtual display with resolution %s and max_fps %d", config["resolution"], max_fps)
-		// log.Printf("start_app: %s", config["start_app"])
+		options["new_display"] = config["new_display_resolution"]
 	}
 
 	da.adbClient.StartScrcpyServer(options)

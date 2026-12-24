@@ -37,15 +37,6 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Description: "enable control stream",
 		},
 		// {
-		// 	Name:        "video_codec",
-		// 	Type:        "string",
-		// 	Required:    true,
-		// 	Default:     consts.CODEC_TYPE_H264,
-		// 	Options:     []string{consts.CODEC_TYPE_H264, consts.CODEC_TYPE_H265},
-		// 	Badge:       true,
-		// 	Description: "video codec to use",
-		// },
-		// {
 		// 	Name:        "video_encoder",
 		// 	Type:        "string",
 		// 	Required:    false,
@@ -79,12 +70,12 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 		// 	Description: "overwrite video codec options, e.g. profile=1,level=4.1,bitrate=8000000",
 		// },
 		{
-			Name:        "max_size",
-			Type:        "integer",
+			Name:        "video_quality",
+			Type:        "string",
 			Required:    false,
-			Default:     1920,
-			Options:     []string{"1280", "1920", "2560", "3840"},
-			Description: "maximum video dimension (width or height) in pixels, e.g. 1920 for 1080p",
+			Default:     "1080p",
+			Options:     []string{"720p", "1080p", "1440p", "2160p"},
+			Description: "max video quality",
 		},
 		{
 			Name:        "max_fps",
@@ -103,7 +94,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Description: "whether to create a new virtual display for the session (Android 10+)",
 		},
 		{
-			Name:        "resolution",
+			Name:        "new_display_resolution",
 			Type:        "string",
 			Required:    false,
 			Default:     "1920x1080",
@@ -111,18 +102,11 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Description: "new display resolution",
 		},
 		// {
-		// 	Name:     "start_app",
-		// 	Type:     "string",
-		// 	Required: false,
-		// 	// Options:     []string{},
-		// 	Description: "package name of the app to start",
+		// 	Name:        "no_video_codec_options",
+		// 	Type:        "boolean",
+		// 	Required:    false,
+		// 	Default:     false,
+		// 	Description: "If you face issues with video streaming, you can try to enable this to remove video_codec_options options",
 		// },
-		{
-			Name:        "no_video_codec_options",
-			Type:        "boolean",
-			Required:    false,
-			Default:     false,
-			Description: "If you face issues with video streaming, you can try to enable this to remove video_codec_options options",
-		},
 	}
 }
