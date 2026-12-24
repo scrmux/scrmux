@@ -172,7 +172,7 @@
   "devices.list_failed": "デバイスリストの取得に失敗しました",
   "devices.more_actions": "その他の操作",
   "devices.refresh_btn": "デバイスリストを更新",
-  "devices.remote_config": "リモート設定",
+  "devices.remote_config": "リモート設定表を表示",
   "devices.remove": "リストから削除",
   "devices.remove_confirm": "このデバイスをリストから削除しますか？",
   "devices.remove_hint": "検出可能な場合、更新時に再表示されます。",

@@ -82,7 +82,7 @@ const CONSOLE_ENTRIES = {
   dev_default_stream_cfg: { en: 'Default stream settings', zh: '默认串流配置', ja: 'デフォルト配信設定' },
   dev_start_stream: { en: 'Start Stream', zh: '开始串流', ja: '配信を開始' },
   dev_join_stream: { en: 'Join Stream', zh: '加入串流', ja: '配信に参加' },
-  dev_remote_config: { en: 'Remote Config', zh: '远端配置', ja: 'リモート設定' },
+  dev_remote_config: { en: 'Show Remote Config', zh: '显示远端配置', ja: 'リモート設定表を表示' },
   dev_action_configure: { en: 'Configure device', zh: '配置设备', ja: 'デバイス設定' },
   dev_action_more: { en: 'More actions', zh: '更多操作', ja: 'その他の操作' },
   dev_action_rename: { en: 'Rename', zh: '修改显示名称', ja: '表示名を変更' },

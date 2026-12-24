@@ -5,7 +5,7 @@ import path from 'node:path';
 const dir = path.resolve('public/static/locales/console');
 
 const ENTRIES = {
-    'nav.settings_server': ['Server Config', '服务配置', 'サーバー設定'],
+    'nav.settings_server': ['Server', '服务配置', 'サーバー設定'],
     'server.title': ['Server Configuration', '服务配置', 'サーバー設定'],
     'server.subtitle': ['Manage LAN PIN unlock, MCP bearer secret, and WebRTC network settings stored in config.yml', '管理 config.yml 中的局域网 PIN 解锁、MCP 密钥与 WebRTC 网络参数', 'config.yml に保存される LAN PIN 解錠、MCP シークレット、WebRTC 設定を管理します'],
     'server.unavailable': ['Server configuration is unavailable in Demo mode or PIN login. Sign in with your administrator account.', 'Demo 模式或 PIN 快捷登录下无法查看和修改服务配置，请使用管理员账号重新登录。', 'デモモードまたは PIN ログイン中はサーバー設定を変更できません。管理者アカウントで再ログインしてください。'],
@@ -14,10 +14,10 @@ const ENTRIES = {
     'server.save_failed': ['Failed to save server configuration', '保存服务配置失败', 'サーバー設定の保存に失敗しました'],
     'server.bootstrap_title': ['Startup Parameters (Read-only)', '启动参数（只读）', '起動パラメータ（読み取り専用）'],
     'server.bootstrap_desc': ['Values loaded from config.yml. Changes require editing config.yml and restarting Scrmux. CLI flags or env vars may override listen, TLS, and domain at runtime.', '以下为 config.yml 中的启动参数，修改需编辑文件并重启服务（命令行或环境变量可在运行时覆盖 listen、TLS 与 domain）。', 'config.yml から読み込まれた値です。変更するにはファイルを編集して再起動してください（起動引数や環境変数で上書きされる場合があります）。'],
-    'server.listen': ['Listen address', '监听地址', 'リッスンアドレス'],
+    'server.listen': ['Listen Address', '监听地址', 'リッスンアドレス'],
     'server.tls': ['TLS', 'TLS', 'TLS'],
     'server.domain': ['Domain', '域名', 'ドメイン'],
-    'server.trusted_proxies': ['Trusted proxies', '受信任反向代理', '信頼済みプロキシ'],
+    'server.trusted_proxies': ['Trusted Proxies', '受信任反向代理', '信頼済みプロキシ'],
     'server.none': ['None', '无', 'なし'],
     'server.pin_title': ['LAN PIN Unlock', '局域网 PIN 解锁', 'LAN PIN ロック解除'],
     'server.pin_desc': ['PIN is write-only and never returned in plaintext. Takes effect on the next unlock request.', 'PIN 采用只写模式保存且不会明文回传，修改后在下一次解锁请求生效。', 'PIN は書き込み専用で平文は返されません。次回の解除リクエストから有効になります。'],

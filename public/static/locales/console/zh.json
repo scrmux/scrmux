@@ -172,7 +172,7 @@
   "devices.list_failed": "获取设备列表失败",
   "devices.more_actions": "更多操作",
   "devices.refresh_btn": "刷新设备列表",
-  "devices.remote_config": "远端配置",
+  "devices.remote_config": "显示远端配置",
   "devices.remove": "从列表移除",
   "devices.remove_confirm": "确定从设备列表移除此设备？",
   "devices.remove_hint": "如果设备仍可被发现，刷新时会再次出现。",
