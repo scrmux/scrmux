@@ -50,8 +50,8 @@ func (d DriverCaps) IsWindows() bool {
 func (d DriverCaps) IsMacOS() bool {
 	return d.Platform == PLATFORM_MACOS
 }
-func (d DriverCaps) IsUnknown() bool {
-	return d.Platform == PLATFORM_UNKNOWN
+func (d DriverCaps) IsOther() bool {
+	return d.Platform == PLATFORM_OTHER
 }
 
 func (d DriverCaps) CanClipboard() bool {
@@ -80,7 +80,7 @@ const (
 	ABILITY_CAN_AUDIO     = 0b001000
 	ABILITY_CAN_VIDEO     = 0b010000
 	ABILITY_CAN_SHELL     = 0b100000
-	PLATFORM_UNKNOWN      = 0b0000
+	PLATFORM_OTHER        = 0b0000
 	PLATFORM_ANDROID      = 0b0001
 	PLATFORM_LINUX        = 0b0010
 	PLATFORM_WINDOWS      = 0b0100
@@ -90,5 +90,5 @@ const (
 	PROTOCOL_SUNSHINE   = 0b10
 	PROTOCOL_GAMESTREAM = 0b10
 	PROTOCOL_VNC        = 0b01
-	PROTOCOL_UNKNOWN    = 0b00
+	PROTOCOL_OTHER      = 0b00
 )

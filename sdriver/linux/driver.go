@@ -331,7 +331,7 @@ func (d *LinuxDriver) Capabilities() sdriver.DriverCaps {
 		// IsLinux:      true,
 		Abilities: sdriver.ABILITY_CAN_VIDEO | sdriver.ABILITY_CAN_INPUT,
 		Platform:  sdriver.PLATFORM_LINUX,
-		Protocol:  sdriver.PROTOCOL_UNKNOWN,
+		Protocol:  sdriver.PROTOCOL_OTHER,
 	}
 }
 

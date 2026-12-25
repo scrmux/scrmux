@@ -13,6 +13,7 @@ import (
 func ConfigDescription() []sdriver.ConfigParamDescription {
 	return []sdriver.ConfigParamDescription{
 		{Name: "device", Type: "string", Required: false, Default: "auto", Description: "HDMI RX V4L2 device, e.g. /dev/video0"},
+		{Name: "device_type", Type: "string", Required: true, Options: []string{"PC", "Switch 1/2", "View Only"}, Description: "HDMI RX device type"},
 		// {Name: "ffmpeg", Type: "string", Required: false, Default: "/usr/lib/jellyfin-ffmpeg/ffmpeg", Description: "FFmpeg executable with RKMPP encoders"},
 		// {Name: "video_codec", Type: "string", Required: true, Default: consts.CODEC_TYPE_H264, Options: []string{consts.CODEC_TYPE_H264, consts.CODEC_TYPE_H265}, Badge: true, Description: "hardware video codec"},
 		{Name: "video_bit_rate", Type: "slider", Required: true, Default: 8, Unit: "Mbps", Min: 1, Max: 100, Step: 1, Badge: true, Description: "video bit rate"},

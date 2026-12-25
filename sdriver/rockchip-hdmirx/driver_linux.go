@@ -40,6 +40,7 @@ type Driver struct {
 	controlChan chan sdriver.Event
 
 	device       string
+	deviceType   string
 	ffmpeg       string
 	codec        string
 	encoder      string
@@ -115,6 +116,11 @@ func New(config map[string]string) (*Driver, error) {
 		return nil, fmt.Errorf("ffmpeg executable %q is unavailable: %w", ffmpeg, err)
 	}
 
+	deviceType := config["device_type"]
+	if deviceType == "" {
+		deviceType = "Other"
+	}
+
 	encoder := "h264_rkmpp"
 	outputFormat := consts.CODEC_TYPE_H264
 	if codec == consts.CODEC_TYPE_H265 {
@@ -137,6 +143,7 @@ func New(config map[string]string) (*Driver, error) {
 		controlChan:  make(chan sdriver.Event, 1),
 		device:       device,
 		ffmpeg:       ffmpeg,
+		deviceType:   deviceType,
 		codec:        codec,
 		encoder:      encoder,
 		outputFormat: outputFormat,
@@ -235,10 +242,19 @@ func (d *Driver) signalActiveCmd(sig syscall.Signal) bool {
 }
 
 func (d *Driver) Capabilities() sdriver.DriverCaps {
-	return sdriver.DriverCaps{
-		Abilities: sdriver.ABILITY_CAN_VIDEO,
-		Platform:  sdriver.PLATFORM_UNKNOWN,
-		Protocol:  sdriver.PROTOCOL_UNKNOWN,
+	switch d.deviceType {
+	case "PC", "Switch 1/2":
+		return sdriver.DriverCaps{
+			Abilities: sdriver.ABILITY_CAN_VIDEO | sdriver.ABILITY_CAN_INPUT,
+			Platform:  sdriver.PLATFORM_OTHER,
+			Protocol:  sdriver.PROTOCOL_OTHER,
+		}
+	default:
+		return sdriver.DriverCaps{
+			Abilities: sdriver.ABILITY_CAN_VIDEO,
+			Platform:  sdriver.PLATFORM_OTHER,
+			Protocol:  sdriver.PROTOCOL_OTHER,
+		}
 	}
 }
 
@@ -273,25 +289,6 @@ func (d *Driver) closeChannels() {
 		close(d.controlChan)
 	}
 	d.sendMu.Unlock()
-}
-
-func (d *Driver) sendVideoBox(box sdriver.AVBox, blocking bool) {
-	d.sendMu.RLock()
-	defer d.sendMu.RUnlock()
-	if d.closed {
-		return
-	}
-	if blocking {
-		select {
-		case d.videoChan <- box:
-		case <-d.ctx.Done():
-		}
-		return
-	}
-	select {
-	case d.videoChan <- box:
-	default:
-	}
 }
 
 func (d *Driver) setMetaResolution(width, height int) {

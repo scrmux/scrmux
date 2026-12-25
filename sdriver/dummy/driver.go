@@ -128,7 +128,7 @@ func (d *DummyDriver) Capabilities() sdriver.DriverCaps {
 	return sdriver.DriverCaps{
 		Abilities: sdriver.ABILITY_CAN_VIDEO,
 		Platform:  sdriver.PLATFORM_LINUX,
-		Protocol:  sdriver.PROTOCOL_UNKNOWN,
+		Protocol:  sdriver.PROTOCOL_OTHER,
 	}
 }
 
