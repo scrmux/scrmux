@@ -1,7 +1,10 @@
 package rockchiphdmirx
 
 import (
+	"bytes"
 	"context"
+	_ "embed"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -14,27 +17,21 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
 const (
 	defaultFFmpeg = "/usr/lib/jellyfin-ffmpeg/ffmpeg"
 
-	// noSignalWidth    = 1280
-	// noSignalHeight   = 720
 	noSignalInterval = 500 * time.Millisecond
 
-	probeInterval       = 500 * time.Millisecond
-	streamProbeInterval = 1 * time.Second
-	firstFrameTimeout   = 3 * time.Second
-	frameStallTimeout   = 2 * time.Second
-)
+	firstFrameTimeout = 3 * time.Second
+	frameStallTimeout = 2 * time.Second
 
-type signalInfo struct {
-	state  signalState
-	width  int
-	height int
-}
+	linuxFSetPipeSz = 1031 // F_SETPIPE_SZ on Linux
+	desiredPipeSize = 1024 * 1024
+)
 
 type Driver struct {
 	videoChan   chan sdriver.AVBox
@@ -73,6 +70,15 @@ type Driver struct {
 	lastSPS       []byte
 	lastPPS       []byte
 	lastIDRSlices [][]byte
+
+	droppingUntilIDR atomic.Bool
+
+	statFrames  atomic.Uint64
+	statIDR     atomic.Uint64
+	statDropped atomic.Uint64
+
+	nativeEnc  string
+	lastKeyPkt []byte // 完整关键帧（含 VPS/SPS/PPS/IDR），用于无信号/首帧兜底
 }
 
 // New creates an HDMI RX capture pipeline. FFmpeg lifecycle is managed in Start()
@@ -118,7 +124,13 @@ func New(config map[string]string) (*Driver, error) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
+	nativeEnc := releaseNativeEncoder()
+	if nativeEnc != "" {
+		log.Printf("[rockchip-hdmirx] using zero-copy DMABUF encoder: %s", nativeEnc)
+	}
+
 	d := &Driver{
+		nativeEnc:    nativeEnc,
 		videoChan:    make(chan sdriver.AVBox, 6),
 		audioChan:    make(chan sdriver.AVBox),
 		msgChan:      make(chan sdriver.Event, 10),
@@ -141,7 +153,7 @@ func New(config map[string]string) (*Driver, error) {
 	}
 
 	// Best-effort initial resolution check (does not fail if HDMI is unplugged at startup).
-	if sig := d.probeSignal(ctx); sig.state == signalLocked {
+	if sig := probeSignalDevice(device); sig.state == signalLocked {
 		d.meta.Width = uint32(sig.width)
 		d.meta.Height = uint32(sig.height)
 		if sig.width != configWidth || sig.height != configHeight {
@@ -183,24 +195,43 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 }
 
 func (d *Driver) RequestIDR(firstFrame bool) {
+	// 正在零拷贝推流时，直接发 SIGUSR1 让硬件 VPU 下一帧产出最新画面真 IDR
+	if d.nativeEnc != "" && d.signalActiveCmd(syscall.SIGUSR1) {
+		return
+	}
+
 	d.mu.RLock()
 	var bundled []byte
-	for _, nal := range [][]byte{d.lastVPS, d.lastSPS, d.lastPPS} {
-		if len(nal) > 0 {
-			bundled = append(bundled, annexBStartCode...)
-			bundled = append(bundled, nal...)
+	if len(d.lastKeyPkt) > 0 {
+		bundled = append([]byte(nil), d.lastKeyPkt...)
+	} else {
+		for _, nal := range [][]byte{d.lastVPS, d.lastSPS, d.lastPPS} {
+			if len(nal) > 0 {
+				bundled = append(bundled, annexBStartCode...)
+				bundled = append(bundled, nal...)
+			}
 		}
-	}
-	for _, slice := range d.lastIDRSlices {
-		if len(slice) > 0 {
-			bundled = append(bundled, annexBStartCode...)
-			bundled = append(bundled, slice...)
+		for _, slice := range d.lastIDRSlices {
+			if len(slice) > 0 {
+				bundled = append(bundled, annexBStartCode...)
+				bundled = append(bundled, slice...)
+			}
 		}
 	}
 	d.mu.RUnlock()
 	if len(bundled) > 0 {
-		d.sendVideoBox(sdriver.AVBox{Data: bundled, NoDuration: true}, false)
+		d.trySendVideoBox(sdriver.AVBox{Data: bundled, NoDuration: true})
 	}
+}
+
+func (d *Driver) signalActiveCmd(sig syscall.Signal) bool {
+	d.procMu.Lock()
+	cmd := d.activeCmd
+	d.procMu.Unlock()
+	if cmd == nil || cmd.Process == nil {
+		return false
+	}
+	return cmd.Process.Signal(sig) == nil
 }
 
 func (d *Driver) Capabilities() sdriver.DriverCaps {
@@ -295,33 +326,21 @@ func (d *Driver) clearPendingParams() {
 func (d *Driver) supervisorLoop() {
 	defer d.closeChannels()
 
+	mon := openV4L2Monitor(d.device)
+	defer mon.Close()
+
 	consecutiveFastFails := 0
-	skipSetDVTimings := false
 
 	for {
 		if d.ctx.Err() != nil {
 			return
 		}
 
-		sig := d.probeSignal(d.ctx)
+		sig := mon.Probe()
 		if sig.state == signalLocked {
-			if !skipSetDVTimings {
-				if err := d.applyDVTimings(d.ctx); err != nil {
-					lower := strings.ToLower(err.Error())
-					if strings.Contains(lower, "invalid argument") ||
-						strings.Contains(lower, "inappropriate ioctl") ||
-						strings.Contains(lower, "not supported") {
-						skipSetDVTimings = true
-						log.Printf("[rockchip-hdmirx] driver auto-manages DV timings (%v), skipping manual set", err)
-					} else {
-						log.Printf("[rockchip-hdmirx] apply DV timings warning (%dx%d): %v", sig.width, sig.height, err)
-					}
-				}
-			}
-
 			d.setMetaResolution(sig.width, sig.height)
 			startedAt := time.Now()
-			gotData := d.runStreamSession(sig.width, sig.height)
+			gotData := d.runStreamSession(mon, sig.width, sig.height)
 			if d.ctx.Err() != nil {
 				return
 			}
@@ -332,13 +351,11 @@ func (d *Driver) supervisorLoop() {
 				consecutiveFastFails++
 			}
 
-			// If HDMI is still locked (e.g., clean resolution switch) and not crash-looping,
-			// reconnect directly without flashing NO-SIGNAL.
 			if consecutiveFastFails < 2 {
 				if !sleepCtx(d.ctx, 200*time.Millisecond) {
 					return
 				}
-				if nextSig := d.probeSignal(d.ctx); nextSig.state == signalLocked {
+				if nextSig := mon.Probe(); nextSig.state == signalLocked {
 					log.Printf("[rockchip-hdmirx] HDMI signal locked (%dx%d), reconnecting directly",
 						nextSig.width, nextSig.height)
 					continue
@@ -346,8 +363,7 @@ func (d *Driver) supervisorLoop() {
 			}
 		}
 
-		// Enter NO-SIGNAL loop until HDMI signal locks again.
-		if !d.runNoSignalLoop() {
+		if !d.runNoSignalLoop(mon) {
 			return
 		}
 		consecutiveFastFails = 0
@@ -356,34 +372,44 @@ func (d *Driver) supervisorLoop() {
 
 // runNoSignalLoop emits the cached static NO-SIGNAL Annex-B keyframe periodically
 // while polling V4L2 until a valid HDMI signal returns. Returns false if Stop() was called.
-func (d *Driver) runNoSignalLoop() bool {
+func (d *Driver) runNoSignalLoop(mon *v4l2Monitor) bool {
+	defer mon.Close()
 	log.Printf("[rockchip-hdmirx] HDMI signal lost, switching to NO-SIGNAL placeholder")
+	d.droppingUntilIDR.Store(false)
 	d.setCachedKeyframe(d.noSignal)
 	d.emitNoSignalFrame()
 
-	frameTicker := time.NewTicker(noSignalInterval)
-	defer frameTicker.Stop()
-	probeTicker := time.NewTicker(probeInterval)
-	defer probeTicker.Stop()
+	lastFrameAt := time.Now()
 
 	for {
-		select {
-		case <-d.ctx.Done():
+		if d.ctx.Err() != nil {
 			return false
-		case <-frameTicker.C:
-			d.emitNoSignalFrame()
-		case <-probeTicker.C:
-			sig := d.probeSignal(d.ctx)
-			if sig.state == signalLocked {
-				// Short settle delay so hotplug/HPD timings stabilize on RK3588.
-				if !sleepCtx(d.ctx, 500*time.Millisecond) {
-					return false
-				}
-				if confirm := d.probeSignal(d.ctx); confirm.state == signalLocked {
-					log.Printf("[rockchip-hdmirx] HDMI signal recovered: %dx%d", confirm.width, confirm.height)
-					return true
-				}
+		}
+
+		wait := noSignalInterval - time.Since(lastFrameAt)
+		if wait < 20*time.Millisecond {
+			wait = 20 * time.Millisecond
+		}
+
+		changed := mon.WaitEvent(d.ctx, wait)
+		if d.ctx.Err() != nil {
+			return false
+		}
+
+		if sig := mon.Probe(); sig.state == signalLocked {
+			if !sleepCtx(d.ctx, 500*time.Millisecond) {
+				return false
 			}
+			if confirm := mon.Probe(); confirm.state == signalLocked {
+				log.Printf("[rockchip-hdmirx] HDMI signal recovered (event=%v): %dx%d",
+					changed, confirm.width, confirm.height)
+				return true
+			}
+		}
+
+		if time.Since(lastFrameAt) >= noSignalInterval {
+			d.emitNoSignalFrame()
+			lastFrameAt = time.Now()
 		}
 	}
 }
@@ -398,71 +424,88 @@ func (d *Driver) emitNoSignalFrame() {
 		Data: data,
 		PTS:  uint64(time.Since(d.streamStart).Milliseconds()),
 	}
-	d.sendVideoBox(box, false)
+	d.trySendVideoBox(box)
 }
 
-func (d *Driver) runStreamSession(streamWidth, streamHeight int) bool {
+func (d *Driver) runStreamSession(mon *v4l2Monitor, streamWidth, streamHeight int) bool {
 	d.clearPendingParams()
-
-	// profile := "high"
-	// if d.codec == consts.CODEC_TYPE_H265 {
-	// 	profile = "main"
-	// }
-	// maxRate := scaleBitRate(d.bitRate, 1.5)
-
-	command := []string{
-		"-hide_banner", "-loglevel", "warning", "-nostdin",
-		"-fflags", "nobuffer", "-flags", "low_delay",
-		"-f", "v4l2", "-input_format", "nv12",
-		"-i", d.device, "-an",
-		"-fps_mode", "passthrough", "-c:v", d.encoder,
-		"-b:v", d.bitRate, "-maxrate", d.bitRate, "-bufsize", d.bitRate, "-rc_mode", "1",
-		"-pix_fmt", "nv12",
-		"-g", strconv.Itoa(d.fps * 2), "-bf", "0", "-f", d.outputFormat, "pipe:1",
-	}
-
-	// rc_mode: 0=VBR, 1=CBR, 2=CQP/FIXQP, 3=AVBR
-	// command := []string{
-	// 	"-hide_banner", "-loglevel", "warning", "-nostdin",
-	// 	// 输入端低延迟与快速探测
-	// 	"-fflags", "nobuffer", "-flags", "low_delay",
-	// 	"-analyzeduration", "0", "-probesize", "32",
-	// 	"-f", "v4l2", "-input_format", "nv12",
-	// 	"-i", d.device, "-an",
-	// 	// 编码器与低延迟输出
-	// 	"-fps_mode", "passthrough",
-	// 	"-c:v", d.encoder,
-	// 	"-flags", "+low_delay",
-	// 	"-profile:v", profile,
-	// 	"-rc_mode", "0",
-	// 	"-b:v", d.bitRate, "-maxrate", maxRate, "-bufsize", d.bitRate,
-	// 	"-qp_init", "24", "-qp_min", "16", "-qp_max", "36", "-qp_max_i", "32",
-	// 	"-pix_fmt", "nv12",
-	// 	// 匹配 v4l2-ctl: Rec. 709 + Limited Range (tv)
-	// 	"-color_primaries", "bt709",
-	// 	"-color_trc", "bt709",
-	// 	"-colorspace", "bt709",
-	// 	"-color_range", "tv",
-	// 	// 1秒 GOP、无 B 帧、实时刷出数据包
-	// 	"-g", strconv.Itoa(d.fps), "-bf", "0",
-	// 	"-flush_packets", "1",
-	// 	"-f", d.outputFormat, "pipe:1",
-	// }
 
 	sessionCtx, sessionCancel := context.WithCancel(d.ctx)
 	defer sessionCancel()
 
-	cmd := exec.CommandContext(sessionCtx, d.ffmpeg, command...)
+	useNative := d.nativeEnc != ""
+	var (
+		cmd     *exec.Cmd
+		backend string
+		cmdLine string
+	)
+
+	if useNative {
+		backend = "rk-hdmirx-enc"
+		args := []string{
+			"-d", d.device,
+			"-c", d.codec,
+			"-b", strconv.Itoa(parseBitRateBps(d.bitRate)),
+			"-f", strconv.Itoa(d.fps),
+			"-g", strconv.Itoa(d.fps),
+		}
+		cmd = exec.CommandContext(sessionCtx, d.nativeEnc, args...)
+		// Send SIGTERM first so the C helper runs STREAMOFF and releases CMA cleanly.
+		cmd.Cancel = func() error {
+			return cmd.Process.Signal(syscall.SIGTERM)
+		}
+		cmd.WaitDelay = time.Second
+		cmdLine = d.nativeEnc + " " + strings.Join(args, " ")
+	} else {
+		backend = "ffmpeg"
+		profile := "high"
+		if d.codec == consts.CODEC_TYPE_H265 {
+			profile = "main"
+		}
+		maxRate := scaleBitRate(d.bitRate, 1.5)
+
+		args := []string{
+			"-hide_banner", "-loglevel", "warning", "-nostdin",
+			"-fflags", "nobuffer", "-flags", "low_delay",
+			"-thread_queue_size", "1",
+			"-analyzeduration", "0", "-probesize", "32",
+			"-f", "v4l2", "-input_format", "nv12",
+			"-i", d.device, "-an",
+			"-fps_mode", "passthrough",
+			"-c:v", d.encoder,
+		}
+		// Disable async encoding only at <=1080p; 4K needs async pipelining to hold 60fps.
+		if streamWidth*streamHeight <= 1920*1080 {
+			args = append(args, "-flags", "+low_delay")
+		}
+		args = append(args,
+			"-profile:v", profile,
+			"-rc_mode", "0",
+			"-b:v", d.bitRate, "-maxrate", maxRate, "-bufsize", d.bitRate,
+			"-qp_init", "24", "-qp_min", "16", "-qp_max", "36", "-qp_max_i", "32",
+			"-pix_fmt", "nv12",
+			"-color_primaries", "bt709",
+			"-color_trc", "bt709",
+			"-colorspace", "bt709",
+			"-color_range", "tv",
+			"-g", strconv.Itoa(d.fps), "-bf", "0",
+			"-flush_packets", "1",
+			"-f", d.outputFormat, "pipe:1",
+		)
+		cmd = exec.CommandContext(sessionCtx, d.ffmpeg, args...)
+		cmdLine = d.ffmpeg + " " + strings.Join(args, " ")
+	}
+
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		log.Printf("[rockchip-hdmirx] create ffmpeg stdout pipe failed: %v", err)
+		log.Printf("[rockchip-hdmirx] create %s stdout pipe failed: %v", backend, err)
 		return false
 	}
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Start(); err != nil {
 		_ = stdout.Close()
-		log.Printf("[rockchip-hdmirx] start ffmpeg failed: %v", err)
+		log.Printf("[rockchip-hdmirx] start %s failed: %v", backend, err)
 		return false
 	}
 
@@ -478,120 +521,127 @@ func (d *Driver) runStreamSession(streamWidth, streamHeight int) bool {
 			d.activeCmd = nil
 		}
 		d.procMu.Unlock()
-		log.Printf("[rockchip-hdmirx] ffmpeg session ended")
+		log.Printf("[rockchip-hdmirx] %s session ended", backend)
 	}()
 
-	log.Printf("[rockchip-hdmirx] started ffmpeg (%dx%d): %s %s",
-		streamWidth, streamHeight, d.ffmpeg, strings.Join(command, " "))
+	log.Printf("[rockchip-hdmirx] started %s (%dx%d): %s", backend, streamWidth, streamHeight, cmdLine)
+
+	d.droppingUntilIDR.Store(false)
+	d.statFrames.Store(0)
+	d.statIDR.Store(0)
+	d.statDropped.Store(0)
+
+	if pipeFile, ok := stdout.(*os.File); ok {
+		tunePipeSize(pipeFile, desiredPipeSize)
+	}
 
 	var lastDataNano atomic.Int64
 	sessionStart := time.Now()
 
-	// Watchdog: detects RK3588 V4L2 DQBUF hang, signal drop, or resolution change.
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		stallTicker := time.NewTicker(500 * time.Millisecond)
-		defer stallTicker.Stop()
-		probeTicker := time.NewTicker(streamProbeInterval)
-		defer probeTicker.Stop()
-
 		for {
-			select {
-			case <-sessionCtx.Done():
+			if sessionCtx.Err() != nil {
 				return
-			case <-stallTicker.C:
-				last := lastDataNano.Load()
-				if last == 0 {
-					if time.Since(sessionStart) > firstFrameTimeout {
-						log.Printf("[rockchip-hdmirx] no frames received within %v, restarting", firstFrameTimeout)
-						sessionCancel()
-						return
-					}
-				} else if time.Since(time.Unix(0, last)) > frameStallTimeout {
-					log.Printf("[rockchip-hdmirx] stream stalled for >%v, restarting", frameStallTimeout)
-					sessionCancel()
-					return
-				}
-			case <-probeTicker.C:
-				sig := d.probeSignal(sessionCtx)
+			}
+			changed := mon.WaitEvent(sessionCtx, 500*time.Millisecond)
+			if sessionCtx.Err() != nil {
+				return
+			}
+
+			if changed || !mon.hasEvents {
+				sig := mon.Probe()
 				switch sig.state {
 				case signalLost:
-					log.Printf("[rockchip-hdmirx] V4L2 reported HDMI signal lost during streaming")
+					log.Printf("[rockchip-hdmirx] HDMI signal lost during streaming (event=%v)", changed)
 					sessionCancel()
 					return
 				case signalLocked:
 					if sig.width != streamWidth || sig.height != streamHeight {
-						log.Printf("[rockchip-hdmirx] HDMI resolution changed %dx%d -> %dx%d, restarting ffmpeg",
-							streamWidth, streamHeight, sig.width, sig.height)
+						log.Printf("[rockchip-hdmirx] HDMI resolution changed %dx%d -> %dx%d (event=%v), restarting %s",
+							streamWidth, streamHeight, sig.width, sig.height, changed, backend)
 						sessionCancel()
 						return
 					}
 				}
 			}
+
+			last := lastDataNano.Load()
+			if last == 0 {
+				if time.Since(sessionStart) > firstFrameTimeout {
+					log.Printf("[rockchip-hdmirx] no frames received within %v, restarting %s", firstFrameTimeout, backend)
+					sessionCancel()
+					return
+				}
+			} else if time.Since(time.Unix(0, last)) > frameStallTimeout {
+				log.Printf("[rockchip-hdmirx] stream stalled for >%v, restarting %s", frameStallTimeout, backend)
+				sessionCancel()
+				return
+			}
 		}
 	}()
 
-	buffer := make([]byte, 0, 64*1024)
-	chunk := make([]byte, 64*1024)
 	receivedData := false
 
-	for {
-		n, err := stdout.Read(chunk)
-		if n > 0 {
+	if useNative {
+		var hdr [8]byte
+		for {
+			if _, err := io.ReadFull(stdout, hdr[:]); err != nil {
+				if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) && sessionCtx.Err() == nil {
+					log.Printf("[rockchip-hdmirx] %s header read failed: %v", backend, err)
+				}
+				break
+			}
+			pktLen := binary.LittleEndian.Uint32(hdr[0:4])
+			flags := binary.LittleEndian.Uint32(hdr[4:8])
+			if pktLen == 0 || pktLen > 16*1024*1024 {
+				log.Printf("[rockchip-hdmirx] invalid %s packet length: %d", backend, pktLen)
+				break
+			}
+			payload := make([]byte, pktLen)
+			if _, err := io.ReadFull(stdout, payload); err != nil {
+				if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) && sessionCtx.Err() == nil {
+					log.Printf("[rockchip-hdmirx] %s payload read failed: %v", backend, err)
+				}
+				break
+			}
 			receivedData = true
 			lastDataNano.Store(time.Now().UnixNano())
-			buffer = append(buffer, chunk[:n]...)
-			buffer = d.emitNALs(buffer)
-		}
-		if err != nil {
-			if !errors.Is(err, io.EOF) && sessionCtx.Err() == nil {
-				log.Printf("[rockchip-hdmirx] ffmpeg stdout read failed: %v", err)
+			d.emitEncodedFrame(payload, (flags&1) != 0)
+			if sessionCtx.Err() != nil {
+				break
 			}
-			if len(buffer) > 0 && sessionCtx.Err() == nil {
-				d.emitFinalNAL(buffer)
-			}
-			break
 		}
-		if sessionCtx.Err() != nil {
-			break
+	} else {
+		scanner := newNALScanner(d.codec)
+		chunk := make([]byte, 256*1024)
+		for {
+			n, err := stdout.Read(chunk)
+			if n > 0 {
+				receivedData = true
+				lastDataNano.Store(time.Now().UnixNano())
+				scanner.Feed(chunk[:n], d.emitNAL)
+			}
+			if err != nil {
+				if !errors.Is(err, io.EOF) && sessionCtx.Err() == nil {
+					log.Printf("[rockchip-hdmirx] %s stdout read failed: %v", backend, err)
+				}
+				if sessionCtx.Err() == nil {
+					scanner.FlushAll(d.emitNAL)
+				}
+				break
+			}
+			if sessionCtx.Err() != nil {
+				break
+			}
 		}
 	}
 
 	sessionCancel()
 	wg.Wait()
 	return receivedData
-}
-
-func (d *Driver) emitFinalNAL(buffer []byte) {
-	startIndex, startLen := findStartCode(buffer)
-	if startLen == 0 {
-		return
-	}
-	d.emitNAL(buffer[startIndex+startLen:])
-}
-
-func (d *Driver) emitNALs(buffer []byte) []byte {
-	for {
-		first, firstLen := findStartCode(buffer)
-		if first < 0 {
-			if len(buffer) > 3 {
-				return append([]byte(nil), buffer[len(buffer)-3:]...)
-			}
-			return buffer
-		}
-		if first > 0 {
-			buffer = buffer[first:]
-		}
-		next, _ := findStartCode(buffer[firstLen:])
-		if next < 0 {
-			return buffer
-		}
-		nal := append([]byte(nil), buffer[firstLen:firstLen+next]...)
-		buffer = buffer[firstLen+next:]
-		d.emitNAL(nal)
-	}
 }
 
 func (d *Driver) emitNAL(nal []byte) {
@@ -603,34 +653,64 @@ func (d *Driver) emitNAL(nal []byte) {
 		return
 	}
 
-	d.mu.Lock()
 	isIDR := isIDRNAL(d.codec, nalType)
+	data, ok := d.prepareNALPayload(nalType, isIDR, nal)
+	if !ok {
+		return
+	}
+
+	box := sdriver.AVBox{
+		Data: data,
+		PTS:  uint64(time.Since(d.streamStart).Milliseconds()),
+	}
+
+	if isIDR {
+		d.droppingUntilIDR.Store(false)
+		if d.sendVideoBoxFresh(box) {
+			d.statFrames.Add(1)
+			d.statIDR.Add(1)
+		} else {
+			d.statDropped.Add(1)
+		}
+		return
+	}
+	if d.trySendVideoBox(box) {
+		d.statFrames.Add(1)
+	} else {
+		d.droppingUntilIDR.Store(true)
+		d.statDropped.Add(1)
+	}
+}
+
+func (d *Driver) prepareNALPayload(nalType byte, isIDR bool, nal []byte) ([]byte, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
 	switch {
 	case d.codec == consts.CODEC_TYPE_H265 && nalType == 32:
 		d.pendingVPS = append([]byte(nil), nal...)
-		d.mu.Unlock()
-		return
+		return nil, false
 	case d.codec == consts.CODEC_TYPE_H265 && nalType == 33:
 		d.pendingSPS = append([]byte(nil), nal...)
-		d.mu.Unlock()
-		return
+		return nil, false
 	case d.codec == consts.CODEC_TYPE_H265 && nalType == 34:
 		d.pendingPPS = append([]byte(nil), nal...)
-		d.mu.Unlock()
-		return
+		return nil, false
 	case d.codec == consts.CODEC_TYPE_H264 && nalType == 7:
 		d.pendingSPS = append([]byte(nil), nal...)
-		d.mu.Unlock()
-		return
+		return nil, false
 	case d.codec == consts.CODEC_TYPE_H264 && nalType == 8:
 		d.pendingPPS = append([]byte(nil), nal...)
-		d.mu.Unlock()
-		return
+		return nil, false
+	}
+
+	if !isIDR && d.droppingUntilIDR.Load() {
+		d.statDropped.Add(1)
+		return nil, false
 	}
 
 	var data []byte
 	if isIDR {
-		// Commit pending parameter sets atomically with the matching IDR.
 		if len(d.pendingVPS) > 0 {
 			d.lastVPS = d.pendingVPS
 		}
@@ -641,6 +721,7 @@ func (d *Driver) emitNAL(nal []byte) {
 			d.lastPPS = d.pendingPPS
 		}
 		d.lastIDRSlices = [][]byte{append([]byte(nil), nal...)}
+
 		for _, cfg := range [][]byte{d.lastVPS, d.lastSPS, d.lastPPS} {
 			if len(cfg) > 0 {
 				data = append(data, annexBStartCode...)
@@ -648,15 +729,10 @@ func (d *Driver) emitNAL(nal []byte) {
 			}
 		}
 	}
-	d.mu.Unlock()
 
 	data = append(data, annexBStartCode...)
 	data = append(data, nal...)
-	box := sdriver.AVBox{
-		Data: data,
-		PTS:  uint64(time.Since(d.streamStart).Milliseconds()),
-	}
-	d.sendVideoBox(box, true)
+	return data, true
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) bool {
@@ -671,13 +747,208 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 }
 
 func findStartCode(data []byte) (int, int) {
-	for i := 0; i+3 <= len(data); i++ {
-		if data[i] == 0 && data[i+1] == 0 && data[i+2] == 1 {
-			return i, 3
-		}
-		if i+4 <= len(data) && data[i] == 0 && data[i+1] == 0 && data[i+2] == 0 && data[i+3] == 1 {
-			return i, 4
-		}
+	idx := bytes.Index(data, startCode3)
+	if idx < 0 {
+		return -1, 0
 	}
-	return -1, 0
+	if idx > 0 && data[idx-1] == 0x00 {
+		return idx - 1, 4
+	}
+	return idx, 3
+}
+
+func isVCLNAL(codec string, nalType byte) bool {
+	if codec == consts.CODEC_TYPE_H265 {
+		return nalType <= 31
+	}
+	return nalType >= 1 && nalType <= 5
+}
+
+// nalScanner parses Annex-B byte streams without O(N^2) rescanning or front-slice reallocations,
+// and supports flushing the trailing VCL frame immediately after a short pipe-idle timeout.
+type nalScanner struct {
+	codec    string
+	buf      []byte
+	firstLen int
+	scanPos  int
+}
+
+func newNALScanner(codec string) *nalScanner {
+	return &nalScanner{
+		codec: codec,
+		buf:   make([]byte, 0, 512*1024),
+	}
+}
+
+func (s *nalScanner) Reset() {
+	s.buf = s.buf[:0]
+	s.firstLen = 0
+	s.scanPos = 0
+}
+
+func (s *nalScanner) Feed(chunk []byte, emit func(nal []byte)) {
+	s.buf = append(s.buf, chunk...)
+
+	if s.firstLen == 0 {
+		first, firstLen := findStartCode(s.buf)
+		if first < 0 {
+			if len(s.buf) > 3 {
+				copy(s.buf, s.buf[len(s.buf)-3:])
+				s.buf = s.buf[:3]
+			}
+			return
+		}
+		if first > 0 {
+			copy(s.buf, s.buf[first:])
+			s.buf = s.buf[:len(s.buf)-first]
+		}
+		s.firstLen = firstLen
+		s.scanPos = firstLen
+	}
+
+	start := 0
+	startLen := s.firstLen
+	search := s.scanPos
+
+	for {
+		rel, nextLen := findStartCode(s.buf[search:])
+		if rel < 0 {
+			break
+		}
+		nextPos := search + rel
+		if nextPos > start+startLen {
+			emit(s.buf[start+startLen : nextPos])
+		}
+		start = nextPos
+		startLen = nextLen
+		search = start + startLen
+	}
+
+	if start > 0 {
+		rem := len(s.buf) - start
+		copy(s.buf, s.buf[start:])
+		s.buf = s.buf[:rem]
+	}
+
+	s.firstLen = startLen
+	// Back up 3 bytes so a start code split across two Read() calls is never missed.
+	if len(s.buf)-3 > s.firstLen {
+		s.scanPos = len(s.buf) - 3
+	} else {
+		s.scanPos = s.firstLen
+	}
+}
+
+func (s *nalScanner) HasPendingVCL() bool {
+	if s.firstLen == 0 || len(s.buf) <= s.firstLen {
+		return false
+	}
+	nalType, ok := parseNALType(s.buf[s.firstLen:], s.codec)
+	return ok && isVCLNAL(s.codec, nalType)
+}
+
+func (s *nalScanner) FlushPendingVCL(emit func(nal []byte)) bool {
+	if !s.HasPendingVCL() {
+		return false
+	}
+	emit(s.buf[s.firstLen:])
+	s.Reset()
+	return true
+}
+
+func (s *nalScanner) FlushAll(emit func(nal []byte)) {
+	if s.firstLen > 0 && len(s.buf) > s.firstLen {
+		emit(s.buf[s.firstLen:])
+	}
+	s.Reset()
+}
+
+func (d *Driver) trySendVideoBox(box sdriver.AVBox) bool {
+	d.sendMu.RLock()
+	defer d.sendMu.RUnlock()
+	if d.closed {
+		return false
+	}
+	select {
+	case d.videoChan <- box:
+		return true
+	default:
+		return false
+	}
+}
+
+func (d *Driver) sendVideoBoxFresh(box sdriver.AVBox) bool {
+	d.sendMu.RLock()
+	defer d.sendMu.RUnlock()
+	if d.closed {
+		return false
+	}
+	select {
+	case d.videoChan <- box:
+		return true
+	default:
+	}
+	// Evict one stale queued frame so the fresh keyframe is never dropped.
+	select {
+	case <-d.videoChan:
+	default:
+	}
+	select {
+	case d.videoChan <- box:
+		return true
+	default:
+		return false
+	}
+}
+
+func tunePipeSize(f *os.File, size int) {
+	raw, err := f.SyscallConn()
+	if err != nil {
+		return
+	}
+	var actual int
+	var setErr error
+	_ = raw.Control(func(fd uintptr) {
+		for _, target := range []int{size, 512 * 1024, 256 * 1024} {
+			r, _, errno := syscall.Syscall(syscall.SYS_FCNTL, fd, linuxFSetPipeSz, uintptr(target))
+			if errno == 0 {
+				actual = int(r)
+				setErr = nil
+				return
+			}
+			setErr = errno
+		}
+	})
+	if setErr != nil {
+		log.Printf("[rockchip-hdmirx] tune pipe size skipped: %v", setErr)
+	} else {
+		log.Printf("[rockchip-hdmirx] stdout pipe buffer set to %d bytes", actual)
+	}
+}
+
+func (d *Driver) emitEncodedFrame(payload []byte, isIDR bool) {
+	if len(payload) == 0 {
+		return
+	}
+	if !isIDR && d.droppingUntilIDR.Load() {
+		return
+	}
+	if isIDR {
+		d.mu.Lock()
+		d.lastKeyPkt = payload
+		d.mu.Unlock()
+	}
+
+	box := sdriver.AVBox{
+		Data: payload,
+		PTS:  uint64(time.Since(d.streamStart).Milliseconds()),
+	}
+	if isIDR {
+		d.droppingUntilIDR.Store(false)
+		d.sendVideoBoxFresh(box)
+		return
+	}
+	if !d.trySendVideoBox(box) {
+		d.droppingUntilIDR.Store(true)
+	}
 }

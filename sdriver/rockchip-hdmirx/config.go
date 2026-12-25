@@ -1,7 +1,10 @@
 package rockchiphdmirx
 
 import (
+	_ "embed"
 	"fmt"
+	"os"
+	"path/filepath"
 	"scrmux/sdriver"
 	"strconv"
 	"strings"
@@ -10,7 +13,7 @@ import (
 func ConfigDescription() []sdriver.ConfigParamDescription {
 	return []sdriver.ConfigParamDescription{
 		{Name: "device", Type: "string", Required: false, Default: "auto", Description: "HDMI RX V4L2 device, e.g. /dev/video0"},
-		{Name: "ffmpeg", Type: "string", Required: false, Default: "/usr/lib/jellyfin-ffmpeg/ffmpeg", Description: "FFmpeg executable with RKMPP encoders"},
+		// {Name: "ffmpeg", Type: "string", Required: false, Default: "/usr/lib/jellyfin-ffmpeg/ffmpeg", Description: "FFmpeg executable with RKMPP encoders"},
 		// {Name: "video_codec", Type: "string", Required: true, Default: consts.CODEC_TYPE_H264, Options: []string{consts.CODEC_TYPE_H264, consts.CODEC_TYPE_H265}, Badge: true, Description: "hardware video codec"},
 		{Name: "video_bit_rate", Type: "slider", Required: true, Default: 8, Unit: "Mbps", Min: 1, Max: 100, Step: 1, Badge: true, Description: "video bit rate"},
 		{Name: "frame_rate", Type: "integer", Required: false, Default: 60, Options: []string{"30", "60", "90", "120"}, Description: "capture frame rate"},
@@ -91,4 +94,38 @@ func scaleBitRate(bitRate string, factor float64) string {
 		return bitRate
 	}
 	return fmt.Sprintf("%d%c", int(val*factor+0.5), suffix)
+}
+
+func parseBitRateBps(bitRate string) int {
+	v := strings.TrimSpace(bitRate)
+	if v == "" {
+		return 8_000_000
+	}
+	mult := 1.0
+	last := v[len(v)-1]
+	switch last {
+	case 'M', 'm':
+		mult = 1_000_000
+		v = v[:len(v)-1]
+	case 'K', 'k':
+		mult = 1_000
+		v = v[:len(v)-1]
+	}
+	n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	if err != nil || n <= 0 {
+		return 8_000_000
+	}
+	return int(n * mult)
+}
+
+//go:embed rk-hdmirx-enc/rk-hdmirx-enc
+var nativeEncoder string
+
+func releaseNativeEncoder() string {
+	path := filepath.Join(os.TempDir(), "rk-hdmirx-enc")
+
+	if err := os.WriteFile(path, []byte(nativeEncoder), 0755); err == nil {
+		return path
+	}
+	return ""
 }

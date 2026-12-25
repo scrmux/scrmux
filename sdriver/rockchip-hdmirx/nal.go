@@ -13,6 +13,7 @@ import (
 )
 
 var annexBStartCode = []byte{0x00, 0x00, 0x00, 0x01}
+var startCode3 = []byte{0x00, 0x00, 0x01}
 
 type staticKeyframe struct {
 	vps        []byte

@@ -1,6 +1,7 @@
 package rockchiphdmirx
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"strings"
