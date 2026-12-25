@@ -1,6 +1,8 @@
 package webservice
 
 import (
+	"errors"
+	"os"
 	db "scrmux/database"
 
 	"github.com/gin-gonic/gin"
@@ -12,11 +14,13 @@ func (wm *WebMaster) handleAccountStorage(c *gin.Context) {
 		c.JSON(401, gin.H{"error": "unauthorized"})
 		return
 	}
-	uid := userID.(string)
+	uid, ok := userID.(string)
+	if !ok || uid == "" {
+		c.JSON(401, gin.H{"error": "unauthorized"})
+		return
+	}
 
-	method := c.Request.Method
-
-	switch method {
+	switch c.Request.Method {
 	case "POST":
 		var req struct {
 			KeyName string `json:"key_name"`
@@ -26,8 +30,16 @@ func (wm *WebMaster) handleAccountStorage(c *gin.Context) {
 			c.JSON(400, gin.H{"error": "invalid request"})
 			return
 		}
-		err := db.SaveUserStorage(uid, req.KeyName, req.Data)
-		if err != nil {
+		if len(req.Data) > 1<<20 { // 1 MB limit
+			c.JSON(413, gin.H{"error": "data too large"})
+			return
+		}
+
+		if err := db.SaveUserStorage(uid, req.KeyName, req.Data); err != nil {
+			if errors.Is(err, db.ErrInvalidStorageKey) {
+				c.JSON(400, gin.H{"error": "invalid key_name"})
+				return
+			}
 			c.JSON(500, gin.H{"error": "failed to save data"})
 			return
 		}
@@ -36,6 +48,14 @@ func (wm *WebMaster) handleAccountStorage(c *gin.Context) {
 		keyName := c.Query("key")
 		data, err := db.LoadUserStorage(uid, keyName)
 		if err != nil {
+			if errors.Is(err, db.ErrInvalidStorageKey) {
+				c.JSON(400, gin.H{"error": "invalid key"})
+				return
+			}
+			if errors.Is(err, os.ErrNotExist) {
+				c.JSON(404, gin.H{"error": "not found"})
+				return
+			}
 			c.JSON(500, gin.H{"error": "failed to load data"})
 			return
 		}
