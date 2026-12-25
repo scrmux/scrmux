@@ -34,9 +34,6 @@ func GetDevices() ([]Device, error) {
 	if !isRK3588() || !hasHDMIRXDevice() {
 		return nil, nil
 	}
-	if _, err := os.Stat(defaultFFmpeg); err != nil {
-		return nil, nil
-	}
 
 	return []Device{{
 		DeviceID: hostname,

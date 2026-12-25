@@ -1,3 +1,4 @@
+#ifndef __INTELLISENSE__
 #define _GNU_SOURCE
 #define MODULE_TAG "rk_hdmirx_enc"
 
@@ -590,3 +591,5 @@ cleanup:
     if (v4l2_fd >= 0) close(v4l2_fd);
     return exit_code;
 }
+
+#endif
