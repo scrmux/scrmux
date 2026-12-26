@@ -67,8 +67,9 @@ func (r *oggPacketReader) next() ([]byte, error) {
 	return packet, nil
 }
 
-// sbcToOpusTranscoder 将裸 SBC 帧流通过 ffmpeg 实时转码为 48kHz/2ch/20ms 裸 Opus 包。
-type sbcToOpusTranscoder struct {
+// opusTranscoder 通过 ffmpeg 将原始音频流（SBC 或 48kHz S16LE PCM）实时转码为 20ms 裸 Opus 包。
+type opusTranscoder struct {
+	tag    string
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
@@ -77,19 +78,38 @@ type sbcToOpusTranscoder struct {
 	once   sync.Once
 }
 
-func startSBCToOpus(parent context.Context, ffmpegPath string, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) (*sbcToOpusTranscoder, error) {
-	ctx, cancel := context.WithCancel(parent)
-	cmd := exec.CommandContext(ctx, ffmpegPath,
-		"-hide_banner", "-loglevel", "error", "-nostdin",
-		"-fflags", "nobuffer",
+func startSBCToOpus(parent context.Context, ffmpegPath string, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) (*opusTranscoder, error) {
+	inArgs := []string{
 		"-probesize", "4096", "-analyzeduration", "0",
 		"-f", "sbc", "-i", "pipe:0",
+	}
+	return startOpusTranscoder(parent, "bt-audio", ffmpegPath, inArgs, streamStart, onPacket)
+}
+
+func startPCMToOpus(parent context.Context, ffmpegPath string, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) (*opusTranscoder, error) {
+	inArgs := []string{
+		"-probesize", "32", "-analyzeduration", "0",
+		"-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:0",
+	}
+	return startOpusTranscoder(parent, "usb-audio", ffmpegPath, inArgs, streamStart, onPacket)
+}
+
+func startOpusTranscoder(parent context.Context, tag, ffmpegPath string, inputArgs []string, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) (*opusTranscoder, error) {
+	ctx, cancel := context.WithCancel(parent)
+	args := []string{
+		"-hide_banner", "-loglevel", "error", "-nostdin",
+		"-fflags", "nobuffer",
+	}
+	args = append(args, inputArgs...)
+	args = append(args,
 		"-vn", "-ac", "2", "-ar", "48000",
 		"-c:a", "libopus", "-application", "lowdelay",
 		"-frame_duration", "20", "-b:a", "128k",
 		"-flush_packets", "1", "-page_duration", "20000",
 		"-f", "ogg", "pipe:1",
 	)
+
+	cmd := exec.CommandContext(ctx, ffmpegPath, args...)
 	cmd.Stderr = log.Writer()
 
 	stdin, err := cmd.StdinPipe()
@@ -107,10 +127,11 @@ func startSBCToOpus(parent context.Context, ffmpegPath string, streamStart time.
 		_ = stdin.Close()
 		_ = stdout.Close()
 		cancel()
-		return nil, fmt.Errorf("start ffmpeg SBC->Opus transcoder: %w", err)
+		return nil, fmt.Errorf("start ffmpeg %s transcoder: %w", tag, err)
 	}
 
-	t := &sbcToOpusTranscoder{
+	t := &opusTranscoder{
+		tag:    tag,
 		cmd:    cmd,
 		stdin:  stdin,
 		stdout: stdout,
@@ -122,23 +143,35 @@ func startSBCToOpus(parent context.Context, ffmpegPath string, streamStart time.
 	return t, nil
 }
 
-func (t *sbcToOpusTranscoder) WriteSBC(rawSBC []byte) error {
-	if len(rawSBC) == 0 {
+// WriteSBC 保留给 bt_a2dp_linux.go 调用。
+func (t *opusTranscoder) WriteSBC(raw []byte) error {
+	return t.Write(raw)
+}
+
+func (t *opusTranscoder) Write(raw []byte) error {
+	if len(raw) == 0 {
 		return nil
 	}
-	_, err := t.stdin.Write(rawSBC)
+	_, err := t.stdin.Write(raw)
 	return err
 }
 
-func (t *sbcToOpusTranscoder) Close() {
+func (t *opusTranscoder) Close() {
 	t.once.Do(func() {
 		_ = t.stdin.Close()
 		t.cancel()
-		<-t.done
+		select {
+		case <-t.done:
+		case <-time.After(1500 * time.Millisecond):
+			if t.cmd.Process != nil {
+				_ = t.cmd.Process.Kill()
+			}
+			<-t.done
+		}
 	})
 }
 
-func (t *sbcToOpusTranscoder) readLoop(ctx context.Context, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) {
+func (t *opusTranscoder) readLoop(ctx context.Context, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) {
 	defer close(t.done)
 	defer func() {
 		_ = t.stdout.Close()
@@ -146,25 +179,31 @@ func (t *sbcToOpusTranscoder) readLoop(ctx context.Context, streamStart time.Tim
 		_ = t.cmd.Wait()
 	}()
 
+	var (
+		basePTS  uint64
+		frameIdx uint64
+		hasBase  bool
+	)
+
 	reader := &oggPacketReader{reader: t.stdout}
 	for i := 0; ; i++ {
 		pkt, err := reader.next()
 		if err != nil {
 			if ctx.Err() == nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-				log.Printf("[bt-audio] Opus Ogg read ended: %v", err)
+				log.Printf("[%s] Opus Ogg read ended: %v", t.tag, err)
 			}
 			return
 		}
 		if i == 0 {
 			if len(pkt) < 19 || string(pkt[:8]) != "OpusHead" || pkt[9] != 2 || pkt[18] != 0 {
-				log.Printf("[bt-audio] invalid OpusHead header")
+				log.Printf("[%s] invalid OpusHead header", t.tag)
 				return
 			}
 			continue
 		}
 		if i == 1 {
 			if !bytes.HasPrefix(pkt, []byte("OpusTags")) {
-				log.Printf("[bt-audio] invalid OpusTags header")
+				log.Printf("[%s] invalid OpusTags header", t.tag)
 				return
 			}
 			continue
@@ -173,8 +212,13 @@ func (t *sbcToOpusTranscoder) readLoop(ctx context.Context, streamStart time.Tim
 			continue
 		}
 
-		// 与 video.Pipeline 共享同一个 streamStart 基准（微秒级 PTS）。
-		pts := uint64(time.Since(streamStart).Microseconds())
+		if !hasBase {
+			basePTS = uint64(time.Since(streamStart).Milliseconds())
+			hasBase = true
+		}
+		pts := basePTS + frameIdx*20
+		frameIdx++
+
 		if onPacket != nil {
 			onPacket(pkt, pts)
 		}

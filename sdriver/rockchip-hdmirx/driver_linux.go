@@ -4,6 +4,7 @@ package rockchiphdmirx
 import (
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"scrmux/consts"
 	"scrmux/sdriver"
@@ -30,8 +31,8 @@ type Driver struct {
 	inputMu sync.RWMutex
 	input   input.Backend
 
-	audioMu sync.Mutex
-	btAudio *audio.BTA2DPSink
+	audioMu     sync.Mutex
+	audioCloser io.Closer // 独立音频后端（BTA2DPSink 或 View Only 下的 StandaloneUAC1）
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -73,7 +74,7 @@ func New(rawConfig map[string]string) (*Driver, error) {
 		Height:     defaultHeight,
 		FPS:        uint32(cfg.FPS),
 	}
-	if cfg.BTAudio {
+	if cfg.SupportsAudio() {
 		meta.AudioCodec = consts.CODEC_TYPE_OPUS
 	}
 
@@ -125,8 +126,7 @@ func (d *Driver) GetReceivers() (<-chan sdriver.AVBox, <-chan sdriver.AVBox, cha
 
 func (d *Driver) Start() error {
 	d.startOnce.Do(func() {
-		d.startInputBackend()
-		d.startAudioBackend()
+		d.startIOBackends()
 		go func() {
 			defer close(d.videoDone)
 			defer d.closeChannels()
@@ -156,7 +156,7 @@ func (d *Driver) Capabilities() sdriver.DriverCaps {
 	case DeviceTypePC:
 		abilities |= sdriver.ABILITY_CAN_INPUT
 	}
-	if d.cfg.BTAudio {
+	if d.cfg.SupportsAudio() {
 		abilities |= sdriver.ABILITY_CAN_AUDIO
 	}
 	return sdriver.DriverCaps{
@@ -178,8 +178,8 @@ func (d *Driver) Stop() {
 		d.video.KillActive()
 
 		d.audioMu.Lock()
-		btSink := d.btAudio
-		d.btAudio = nil
+		audioCloser := d.audioCloser
+		d.audioCloser = nil
 		d.audioMu.Unlock()
 
 		d.inputMu.Lock()
@@ -188,11 +188,11 @@ func (d *Driver) Stop() {
 		d.inputMu.Unlock()
 
 		var wg sync.WaitGroup
-		if btSink != nil {
+		if audioCloser != nil {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				_ = btSink.Close()
+				_ = audioCloser.Close()
 			}()
 		}
 		if backend != nil {
@@ -206,7 +206,9 @@ func (d *Driver) Stop() {
 	})
 }
 
-func (d *Driver) startInputBackend() {
+func (d *Driver) startIOBackends() {
+	wantUSBAudio := d.cfg.AudioSource == AudioSourceUSB
+
 	var (
 		backend input.Backend
 		err     error
@@ -214,49 +216,86 @@ func (d *Driver) startInputBackend() {
 
 	switch d.cfg.DeviceType {
 	case DeviceTypeSwitch:
+		var uac *audio.UAC1Sink
+		if wantUSBAudio {
+			uac = d.newCompositeUAC1(switchpro2.AudioACIface, switchpro2.AudioASIface, switchpro2.AudioEPOutAddr)
+		}
 		backend, err = switchpro2.Start(d.ctx, switchpro2.Config{
 			HCIDevice: d.cfg.HCIDevice,
 			BondPath:  d.cfg.BondPath,
+			Audio:     uac,
 		})
+
 	case DeviceTypePC:
-		backend, err = usbkm.Start(d.ctx)
-	default:
-		return
+		var uac *audio.UAC1Sink
+		if wantUSBAudio {
+			uac = d.newCompositeUAC1(usbkm.AudioACIface, usbkm.AudioASIface, usbkm.AudioEPOutAddr)
+		}
+		backend, err = usbkm.Start(d.ctx, usbkm.Config{
+			Audio: uac,
+		})
+
+	case DeviceTypeViewOnly:
+		if wantUSBAudio {
+			standalone, aerr := audio.StartStandaloneUAC1(d.ctx, d.streamStart, d.trySendAudioBox)
+			if aerr != nil {
+				d.notifyWarning(fmt.Sprintf("[usb-audio] USB audio unavailable: %v", aerr))
+			} else {
+				d.setAudioCloser(standalone)
+			}
+		}
 	}
 
 	if err != nil {
-		log.Printf("[rockchip-hdmirx] warning: input backend for %q unavailable: %v", d.cfg.DeviceType, err)
-		return
+		d.notifyWarning(fmt.Sprintf("[rockchip-hdmirx] input backend for %q unavailable: %v", d.cfg.DeviceType, err))
+	} else if backend != nil {
+		d.inputMu.Lock()
+		d.input = backend
+		d.inputMu.Unlock()
 	}
 
-	d.inputMu.Lock()
-	d.input = backend
-	d.inputMu.Unlock()
+	if d.cfg.AudioSource == AudioSourceBluetooth {
+		sink, berr := audio.StartBTA2DP(d.ctx, audio.BTA2DPConfig{
+			HCIDevice:   d.cfg.HCIDevice,
+			Alias:       d.cfg.BTAudioName,
+			StreamStart: d.streamStart,
+			OnFrame:     d.trySendAudioBox,
+		})
+		if berr != nil {
+			d.notifyWarning(fmt.Sprintf("[bt-audio] Bluetooth audio unavailable: %v", berr))
+		} else {
+			d.setAudioCloser(sink)
+		}
+	}
 }
 
-func (d *Driver) startAudioBackend() {
-	if !d.cfg.BTAudio {
-		return
-	}
-	sink, err := audio.StartBTA2DP(d.ctx, audio.BTA2DPConfig{
-		HCIDevice:   d.cfg.HCIDevice,
-		Alias:       d.cfg.BTAudioName,
+func (d *Driver) newCompositeUAC1(acIface, asIface, epOutAddr byte) *audio.UAC1Sink {
+	sink, err := audio.NewUAC1Sink(audio.UAC1Config{
+		ACIface:     acIface,
+		ASIface:     asIface,
+		EPOutAddr:   epOutAddr,
 		StreamStart: d.streamStart,
 		OnFrame:     d.trySendAudioBox,
 	})
 	if err != nil {
-		msg := fmt.Sprintf("[bt-audio] Bluetooth audio unavailable: %v", err)
-		log.Print(msg)
-		select {
-		case d.msgChan <- sdriver.TextMsgEvent{Msg: msg}:
-		default:
-		}
-		return
+		d.notifyWarning(fmt.Sprintf("[usb-audio] USB audio disabled: %v", err))
+		return nil
 	}
+	return sink
+}
 
+func (d *Driver) setAudioCloser(c io.Closer) {
 	d.audioMu.Lock()
-	d.btAudio = sink
+	d.audioCloser = c
 	d.audioMu.Unlock()
+}
+
+func (d *Driver) notifyWarning(msg string) {
+	log.Print(msg)
+	select {
+	case d.msgChan <- sdriver.TextMsgEvent{Msg: msg}:
+	default:
+	}
 }
 
 func (d *Driver) currentInput() input.Backend {
@@ -329,7 +368,6 @@ func (d *Driver) trySendAudioBox(box sdriver.AVBox) {
 	select {
 	case d.audioChan <- box:
 	default:
-		// 下游消费跟不上时丢弃最旧音频包，保持实时性
 		select {
 		case <-d.audioChan:
 		default:

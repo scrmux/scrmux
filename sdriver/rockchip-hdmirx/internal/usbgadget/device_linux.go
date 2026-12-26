@@ -48,7 +48,7 @@ const (
 	usbRawEventDisconnect = 6
 )
 
-// Spec 描述一个完整 USB 设备的静态描述符与端点定义。
+// Spec 描述一个完整 USB 设备的静态描述符与默认激活端点。
 type Spec struct {
 	Name          string
 	Speed         uint8
@@ -57,8 +57,8 @@ type Spec struct {
 	Strings       map[byte][]byte
 	HIDDescs      map[uint16][]byte // key: Interface Index (wIndex)
 	ReportDescs   map[uint16][]byte // key: Interface Index (wIndex)
-	Endpoints     [][9]byte
-	MaxPowerUnits uint32 // VbusDraw 单位为 2mA，默认 250 (=500mA)
+	Endpoints     [][9]byte         // SET_CONFIGURATION 时自动启用的默认端点（不含 Alt>=1 的动态 ISO 端点）
+	MaxPowerUnits uint32            // VbusDraw 单位为 2mA，默认 250 (=500mA)
 }
 
 // SetupPacket 表示 EP0 收到的 8 字节 USB Control Setup 包。
@@ -74,10 +74,11 @@ func (s SetupPacket) IsIn() bool {
 	return (s.ReqType & 0x80) != 0
 }
 
-// Hooks 允许上层设备挂接自定义类请求、厂商请求与状态回调。
+// Hooks 允许上层设备挂接自定义类请求、厂商请求、接口切换与状态回调。
 type Hooks struct {
 	OnClassControl  func(s SetupPacket, outData []byte) (resp []byte, handled bool)
 	OnVendorControl func(s SetupPacket, outData []byte) (resp []byte, handled bool)
+	OnSetInterface  func(iface, alt uint16) error
 	OnReset         func()
 	OnActivity      func()
 }
@@ -110,7 +111,8 @@ type Device struct {
 	hooks      Hooks
 
 	epMu           sync.Mutex
-	eps            map[byte]*atomic.Int32 // key: bEndpointAddress (e.g. 0x81, 0x01)
+	eps            [256]atomic.Int32 // 按 bEndpointAddress 直接索引，-1 表示未启用
+	altSettings    map[uint16]byte
 	configured     atomic.Bool
 	configuredOnce bool
 	currentConfig  byte
@@ -162,62 +164,61 @@ func Start(parent context.Context, spec Spec, hooks Hooks) (*Device, error) {
 		return nil, fmt.Errorf("raw-gadget init/run failed for UDC %s: %w", udc, errors.Join(errs...))
 	}
 
-	eps := make(map[byte]*atomic.Int32, len(spec.Endpoints))
-	for _, desc := range spec.Endpoints {
-		slot := &atomic.Int32{}
-		slot.Store(-1)
-		eps[desc[2]] = slot
-	}
-
 	ctx, cancel := context.WithCancel(parent)
 	d := &Device{
-		fd:         fd,
-		udc:        udc,
-		driverName: driverUsed,
-		spec:       spec,
-		hooks:      hooks,
-		eps:        eps,
-		workerTIDs: make(map[int]struct{}),
-		ctx:        ctx,
-		cancel:     cancel,
+		fd:          fd,
+		udc:         udc,
+		driverName:  driverUsed,
+		spec:        spec,
+		hooks:       hooks,
+		altSettings: make(map[uint16]byte),
+		workerTIDs:  make(map[int]struct{}),
+		ctx:         ctx,
+		cancel:      cancel,
+	}
+	for i := range d.eps {
+		d.eps[i].Store(-1)
 	}
 
 	d.ep0WG.Add(1)
 	go d.ep0Loop()
 
-	log.Printf("[%s] raw-gadget bound (driver=%s, udc=%s, endpoints=%d)",
+	log.Printf("[%s] raw-gadget bound (driver=%s, udc=%s, defaultEPs=%d)",
 		spec.Name, driverUsed, udc, len(spec.Endpoints))
 	return d, nil
 }
 
 func openAndRunRawGadget(driverName, deviceName string, speed uint8) (int, error) {
-	fd, err := syscall.Open(rawGadgetDev, syscall.O_RDWR|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		return -1, fmt.Errorf("open %s: %w", rawGadgetDev, err)
-	}
+	var lastErr error
+	for i := 0; i < 20; i++ {
+		fd, err := syscall.Open(rawGadgetDev, syscall.O_RDWR|syscall.O_CLOEXEC, 0)
+		if err != nil {
+			return -1, fmt.Errorf("open %s: %w", rawGadgetDev, err)
+		}
 
-	var initArg usbRawInit
-	copy(initArg.driverName[:], driverName)
-	copy(initArg.deviceName[:], deviceName)
-	initArg.speed = speed
+		var initArg usbRawInit
+		copy(initArg.driverName[:], driverName)
+		copy(initArg.deviceName[:], deviceName)
+		initArg.speed = speed
 
-	if _, err := rawIoctl(fd, usbRawIoctlInit, uintptr(unsafe.Pointer(&initArg))); err != nil {
-		_ = syscall.Close(fd)
-		return -1, fmt.Errorf("USB_RAW_IOCTL_INIT(%s,%s): %w", driverName, deviceName, err)
-	}
+		if _, err := rawIoctl(fd, usbRawIoctlInit, uintptr(unsafe.Pointer(&initArg))); err != nil {
+			_ = syscall.Close(fd)
+			return -1, fmt.Errorf("USB_RAW_IOCTL_INIT(%s,%s): %w", driverName, deviceName, err)
+		}
 
-	var runErr error
-	for i := 0; i < 10; i++ {
-		if _, runErr = rawIoctl(fd, usbRawIoctlRun, 0); runErr == nil {
+		_, runErr := rawIoctl(fd, usbRawIoctlRun, 0)
+		if runErr == nil {
 			return fd, nil
 		}
+		_ = syscall.Close(fd) // 失败后内核已将该 fd 置为 STATE_DEV_FAILED，必须关闭重开
+		lastErr = fmt.Errorf("USB_RAW_IOCTL_RUN(%s,%s): %w", driverName, deviceName, runErr)
+
 		if !errors.Is(runErr, syscall.EBUSY) {
 			break
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
-	_ = syscall.Close(fd)
-	return -1, fmt.Errorf("USB_RAW_IOCTL_RUN(%s,%s): %w", driverName, deviceName, runErr)
+	return -1, lastErr
 }
 
 func (d *Device) IsConfigured() bool {
@@ -228,7 +229,41 @@ func (d *Device) IsSuspended() bool {
 	return d.suspended.Load()
 }
 
-// RegisterWorker 将当前协程绑定到 OS 线程并登记 TID，便于关闭时通过 SIGURG 打断阻塞 ioctl。
+// EnableEndpoint 动态启用单个端点（例如 UAC1 AudioStreaming 切换到 Alt 1 时的 ISO OUT 端点）。
+func (d *Device) EnableEndpoint(desc [9]byte) error {
+	d.epMu.Lock()
+	defer d.epMu.Unlock()
+
+	if d.closing.Load() || d.fd < 0 {
+		return syscall.ESHUTDOWN
+	}
+
+	addr := desc[2]
+	if old := d.eps[addr].Swap(-1); old >= 0 {
+		_, _ = rawIoctl(d.fd, usbRawIoctlEPDisable, uintptr(old))
+	}
+
+	h, err := rawIoctl(d.fd, usbRawIoctlEPEnable, uintptr(unsafe.Pointer(&desc)))
+	if err != nil {
+		return fmt.Errorf("enable EP 0x%02x: %w", addr, err)
+	}
+	d.eps[addr].Store(int32(h))
+	log.Printf("[%s] dynamic EP 0x%02x enabled (handle=%d)", d.spec.Name, addr, h)
+	return nil
+}
+
+// DisableEndpoint 动态禁用单个端点并唤醒阻塞在该端点上的读/写协程。
+func (d *Device) DisableEndpoint(epAddr byte) {
+	d.epMu.Lock()
+	h := d.eps[epAddr].Swap(-1)
+	if h >= 0 && d.fd >= 0 {
+		_, _ = rawIoctl(d.fd, usbRawIoctlEPDisable, uintptr(h))
+		log.Printf("[%s] dynamic EP 0x%02x disabled", d.spec.Name, epAddr)
+	}
+	d.epMu.Unlock()
+}
+
+// RegisterWorker 将当前协程绑定到 OS 线程并登记 TID，便于关闭或端点切换时通过 SIGURG 打断阻塞 ioctl。
 func (d *Device) RegisterWorker() func() {
 	runtime.LockOSThread()
 	tid := syscall.Gettid()
@@ -258,9 +293,11 @@ func (d *Device) KickWorkers() {
 
 func (d *Device) BeginClose() {
 	d.closing.Store(true)
+	d.configured.Store(false)
 	d.cancel()
-	d.disableAllEndpoints()
 	d.KickWorkers()
+	time.Sleep(20 * time.Millisecond)
+	d.disableAllEndpoints()
 }
 
 func (d *Device) FinishClose() {
@@ -300,11 +337,7 @@ func (d *Device) Close() {
 }
 
 func (d *Device) epHandle(epAddr byte) (uint16, bool) {
-	slot, ok := d.eps[epAddr]
-	if !ok {
-		return 0, false
-	}
-	h := slot.Load()
+	h := d.eps[epAddr].Load()
 	if h < 0 {
 		return 0, false
 	}
@@ -312,6 +345,9 @@ func (d *Device) epHandle(epAddr byte) (uint16, bool) {
 }
 
 func (d *Device) EPRead(epAddr byte, dst []byte) (int, error) {
+	if !d.configured.Load() {
+		return 0, syscall.EAGAIN
+	}
 	if d.ctx.Err() != nil {
 		return 0, syscall.ESHUTDOWN
 	}
@@ -340,6 +376,9 @@ func (d *Device) EPRead(epAddr byte, dst []byte) (int, error) {
 }
 
 func (d *Device) EPWrite(epAddr byte, src []byte) (int, error) {
+	if !d.configured.Load() || d.suspended.Load() {
+		return 0, syscall.EAGAIN
+	}
 	if d.ctx.Err() != nil {
 		return 0, syscall.ESHUTDOWN
 	}
@@ -494,7 +533,7 @@ func (d *Device) handleStandardReq(pkt SetupPacket) {
 			d.disableAllEndpoints()
 			d.currentConfig = 0
 		} else {
-			if err := d.enableAllEndpoints(); err != nil {
+			if err := d.enableDefaultEndpoints(); err != nil {
 				log.Printf("[%s] enable endpoints failed: %v", d.spec.Name, err)
 				d.ep0Stall()
 				return
@@ -514,9 +553,23 @@ func (d *Device) handleStandardReq(pkt SetupPacket) {
 		}
 
 	case 0x0A: // GET_INTERFACE
-		d.ep0WriteTrim([]byte{0x00}, pkt.Length)
+		d.epMu.Lock()
+		alt := d.altSettings[pkt.Index]
+		d.epMu.Unlock()
+		d.ep0WriteTrim([]byte{alt}, pkt.Length)
 
 	case 0x0B: // SET_INTERFACE
+		if d.hooks.OnSetInterface != nil {
+			if err := d.hooks.OnSetInterface(pkt.Index, pkt.Value); err != nil {
+				log.Printf("[%s] SET_INTERFACE(iface=%d, alt=%d) rejected: %v",
+					d.spec.Name, pkt.Index, pkt.Value, err)
+				d.ep0Stall()
+				return
+			}
+		}
+		d.epMu.Lock()
+		d.altSettings[pkt.Index] = byte(pkt.Value)
+		d.epMu.Unlock()
 		_ = d.ep0Read(0)
 
 	case 0x01, 0x03: // CLEAR_FEATURE, SET_FEATURE
@@ -582,7 +635,7 @@ func (d *Device) handleVendorReq(pkt SetupPacket) {
 	d.ep0Stall()
 }
 
-func (d *Device) enableAllEndpoints() error {
+func (d *Device) enableDefaultEndpoints() error {
 	d.epMu.Lock()
 	defer d.epMu.Unlock()
 
@@ -621,7 +674,7 @@ func (d *Device) enableAllEndpoints() error {
 	if d.hooks.OnActivity != nil {
 		d.hooks.OnActivity()
 	}
-	log.Printf("[%s] %d endpoints enabled", d.spec.Name, len(enabled))
+	log.Printf("[%s] %d default endpoints enabled", d.spec.Name, len(enabled))
 	return nil
 }
 
@@ -633,8 +686,9 @@ func (d *Device) disableAllEndpoints() {
 
 func (d *Device) disableEndpointsLocked() {
 	d.configured.Store(false)
-	for _, slot := range d.eps {
-		if h := slot.Swap(-1); h >= 0 {
+	clear(d.altSettings)
+	for i := range d.eps {
+		if h := d.eps[i].Swap(-1); h >= 0 && d.fd >= 0 {
 			_, _ = rawIoctl(d.fd, usbRawIoctlEPDisable, uintptr(h))
 		}
 	}

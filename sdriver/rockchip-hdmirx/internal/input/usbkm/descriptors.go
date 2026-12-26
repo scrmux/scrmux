@@ -3,6 +3,7 @@ package usbkm
 
 import (
 	"encoding/binary"
+	"scrmux/sdriver/rockchip-hdmirx/internal/audio"
 	"scrmux/sdriver/rockchip-hdmirx/internal/usbgadget"
 )
 
@@ -10,6 +11,10 @@ const (
 	epAddrKeyboard byte = 0x81
 	epAddrPointer  byte = 0x82
 	epAddrPen      byte = 0x83
+
+	AudioACIface   byte = 3
+	AudioASIface   byte = 4
+	AudioEPOutAddr byte = 0x04
 
 	reportIDRelMouse byte = 0x01
 	reportIDAbsMouse byte = 0x02
@@ -233,59 +238,60 @@ func makeHIDDesc(reportDescLen int) []byte {
 	return desc
 }
 
-func buildGadgetSpec() usbgadget.Spec {
+func buildGadgetSpec(uac1 *audio.UAC1Sink) usbgadget.Spec {
 	kbHID := makeHIDDesc(len(kmKeyboardReportDesc))
 	ptrHID := makeHIDDesc(len(kmPointerReportDesc))
 	penHID := makeHIDDesc(len(kmPenReportDesc))
 
-	// Config(9) + 3 * [Interface(9) + HID(9) + Endpoint(7)] = 84 bytes
 	cfg := make([]byte, 0, 84)
 	cfg = append(cfg,
-		0x09, 0x02, 0x00, 0x00, // wTotalLength filled below
+		0x09, 0x02, 0x00, 0x00,
 		0x03, // bNumInterfaces = 3
-		0x01, // bConfigurationValue = 1
-		0x00, // iConfiguration
-		0xA0, // bmAttributes (Bus-powered + Remote Wakeup)
-		0xFA, // bMaxPower (500mA)
+		0x01, 0x00, 0xA0, 0xFA,
 	)
 
 	// IF 0: Boot Keyboard
-	cfg = append(cfg,
-		0x09, 0x04, 0x00, 0x00, 0x01, 0x03, 0x01, 0x01, 0x04, // SubClass=1(Boot), Protocol=1(Keyboard)
-	)
+	cfg = append(cfg, 0x09, 0x04, 0x00, 0x00, 0x01, 0x03, 0x01, 0x01, 0x04)
 	cfg = append(cfg, kbHID...)
 	cfg = append(cfg, 0x07, 0x05, epAddrKeyboard, usbgadget.EPAttrInterrupt, 0x08, 0x00, 0x01)
 
 	// IF 1: Relative + Absolute Pointer
-	cfg = append(cfg,
-		0x09, 0x04, 0x01, 0x00, 0x01, 0x03, 0x00, 0x00, 0x05,
-	)
+	cfg = append(cfg, 0x09, 0x04, 0x01, 0x00, 0x01, 0x03, 0x00, 0x00, 0x05)
 	cfg = append(cfg, ptrHID...)
 	cfg = append(cfg, 0x07, 0x05, epAddrPointer, usbgadget.EPAttrInterrupt, 0x10, 0x00, 0x01)
 
 	// IF 2: Digitizer Stylus
-	cfg = append(cfg,
-		0x09, 0x04, 0x02, 0x00, 0x01, 0x03, 0x00, 0x00, 0x06,
-	)
+	cfg = append(cfg, 0x09, 0x04, 0x02, 0x00, 0x01, 0x03, 0x00, 0x00, 0x06)
 	cfg = append(cfg, penHID...)
 	cfg = append(cfg, 0x07, 0x05, epAddrPen, usbgadget.EPAttrInterrupt, 0x10, 0x00, 0x04)
 
 	binary.LittleEndian.PutUint16(cfg[2:4], uint16(len(cfg)))
 
+	devDesc := append([]byte(nil), kmDeviceDescriptor...)
+	stringsMap := map[byte][]byte{
+		0x00: {0x04, 0x03, 0x09, 0x04},
+		0x01: usbgadget.BuildUTF16StringDesc("Scrmux"),
+		0x02: usbgadget.BuildUTF16StringDesc("Scrmux Composite HID"),
+		0x03: usbgadget.BuildUTF16StringDesc("SCRMUX-KM-0001"),
+		0x04: usbgadget.BuildUTF16StringDesc("Keyboard"),
+		0x05: usbgadget.BuildUTF16StringDesc("Pointer"),
+		0x06: usbgadget.BuildUTF16StringDesc("Stylus"),
+	}
+
+	if uac1 != nil {
+		// 启用 IAD 复合音频时使用 USB-IF 标准的 0xEF/0x02/0x01 设备类，确保 Windows/macOS 正确加载复合驱动
+		devDesc[4], devDesc[5], devDesc[6] = 0xEF, 0x02, 0x01
+		stringsMap[0x07] = usbgadget.BuildUTF16StringDesc("Audio")
+		c := uac1.Config()
+		cfg = audio.AppendUAC1ToConfig(cfg, c.ACIface, c.ASIface, c.EPOutAddr, 0x07)
+	}
+
 	return usbgadget.Spec{
 		Name:       "usbkm",
 		Speed:      usbgadget.SpeedFull,
-		DeviceDesc: kmDeviceDescriptor,
+		DeviceDesc: devDesc,
 		ConfigDesc: cfg,
-		Strings: map[byte][]byte{
-			0x00: {0x04, 0x03, 0x09, 0x04}, // en-US
-			0x01: usbgadget.BuildUTF16StringDesc("Scrmux"),
-			0x02: usbgadget.BuildUTF16StringDesc("Scrmux Composite HID"),
-			0x03: usbgadget.BuildUTF16StringDesc("SCRMUX-KM-0001"),
-			0x04: usbgadget.BuildUTF16StringDesc("Keyboard"),
-			0x05: usbgadget.BuildUTF16StringDesc("Pointer"),
-			0x06: usbgadget.BuildUTF16StringDesc("Stylus"),
-		},
+		Strings:    stringsMap,
 		HIDDescs: map[uint16][]byte{
 			0: kbHID,
 			1: ptrHID,

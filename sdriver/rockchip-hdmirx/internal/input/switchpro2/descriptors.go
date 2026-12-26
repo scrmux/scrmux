@@ -1,15 +1,21 @@
 // internal/input/switchpro2/descriptors.go
 package switchpro2
 
-import "scrmux/sdriver/rockchip-hdmirx/internal/usbgadget"
+import (
+	"scrmux/sdriver/rockchip-hdmirx/internal/audio"
+	"scrmux/sdriver/rockchip-hdmirx/internal/usbgadget"
+)
 
 const (
 	pro2Serial = "HEJ71001121240"
 
-	epAddrHIDIn   byte = 0x81
-	epAddrHIDOut  byte = 0x01
-	epAddrBulkOut byte = 0x02
-	epAddrBulkIn  byte = 0x82
+	epAddrHIDIn    byte = 0x81
+	epAddrHIDOut   byte = 0x01
+	epAddrBulkOut  byte = 0x02
+	epAddrBulkIn   byte = 0x82
+	AudioACIface   byte = 2
+	AudioASIface   byte = 3
+	AudioEPOutAddr byte = 0x03
 )
 
 // Exact 18-byte device descriptor from Nintendo Switch 2 Pro Controller (057E:2069).
@@ -70,25 +76,34 @@ var pro2MSOSCompatID = []byte{
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 }
 
-func buildGadgetSpec(serial string) usbgadget.Spec {
+func buildGadgetSpec(serial string, uac1 *audio.UAC1Sink) usbgadget.Spec {
 	if serial == "" {
 		serial = pro2Serial
 	}
+
+	cfgDesc := pro2ConfigDescriptor
+	stringsMap := map[byte][]byte{
+		0x00: {0x04, 0x03, 0x09, 0x04}, // en-US
+		0x01: usbgadget.BuildUTF16StringDesc("Nintendo"),
+		0x02: usbgadget.BuildUTF16StringDesc("Switch 2 Pro Controller"),
+		0x03: usbgadget.BuildUTF16StringDesc(serial),
+		0x04: usbgadget.BuildUTF16StringDesc("Pro Controller 2"),
+		0x05: usbgadget.BuildUTF16StringDesc("HID"),
+		0x06: usbgadget.BuildUTF16StringDesc("Vendor"),
+		0xEE: pro2MSOSStringDesc,
+	}
+	if uac1 != nil {
+		c := uac1.Config()
+		stringsMap[0x07] = usbgadget.BuildUTF16StringDesc("Audio")
+		cfgDesc = audio.AppendUAC1ToConfig(cfgDesc, c.ACIface, c.ASIface, c.EPOutAddr, 0x07)
+	}
+
 	return usbgadget.Spec{
 		Name:       "pro2-usb",
 		Speed:      usbgadget.SpeedFull,
 		DeviceDesc: pro2DeviceDescriptor,
-		ConfigDesc: pro2ConfigDescriptor,
-		Strings: map[byte][]byte{
-			0x00: {0x04, 0x03, 0x09, 0x04}, // en-US
-			0x01: usbgadget.BuildUTF16StringDesc("Nintendo"),
-			0x02: usbgadget.BuildUTF16StringDesc("Switch 2 Pro Controller"),
-			0x03: usbgadget.BuildUTF16StringDesc(serial),
-			0x04: usbgadget.BuildUTF16StringDesc("Pro Controller 2"),
-			0x05: usbgadget.BuildUTF16StringDesc("HID"),
-			0x06: usbgadget.BuildUTF16StringDesc("Vendor"),
-			0xEE: pro2MSOSStringDesc,
-		},
+		ConfigDesc: cfgDesc,
+		Strings:    stringsMap,
 		HIDDescs: map[uint16][]byte{
 			0: pro2HIDDescriptor,
 		},

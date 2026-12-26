@@ -1,4 +1,4 @@
-## Pre
+## Prerequisites
 
 ### Must run `scrmux` as root.
 
@@ -6,11 +6,36 @@
 ```bash
 sudo chmod 666 /dev/mpp_service
 sudo modprobe raw_gadget
+```
 
+### Add udev rules
+```bash
+echo "KERNEL==\"raw-gadget\", MODE=\"0660\", OWNER=\"$(whoami)\"" | sudo tee /etc/udev/rules.d/99-raw-gadget.rules
+
+sudo udevadm control --reload-rules
+sudo udevadm trigger /dev/raw-gadget
+ls -l /dev/raw-gadget
+```
+
+### Replace raw_gadget
+```bash
+# Replace raw_gadget with patched version
+ORIG=/lib/modules/$(uname -r)/kernel/drivers/usb/gadget/legacy/raw_gadget.ko
+[ -f "${ORIG}.bak" ] || sudo cp -a "$ORIG" "${ORIG}.bak"
+sudo cp ./assets/raw_gadget.ko "$ORIG"
+sudo depmod -a
+
+sudo modprobe -r raw_gadget
+sudo modprobe raw_gadget
+sudo udevadm trigger /dev/raw-gadget
+```
+
+### Install ffmpeg
+```bash
 sudo apt install ffmpeg
 ```
 
-### Configure board bluetooth
+### Configure board bluetooth if use bluetooth audio (M.2 WIFI DEVICE REQUIRED)
 ```bash
 sudo vim /etc/bluetooth/main.conf
 

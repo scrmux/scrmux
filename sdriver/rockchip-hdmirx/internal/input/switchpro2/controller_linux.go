@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"scrmux/sdriver"
+	"scrmux/sdriver/rockchip-hdmirx/internal/audio"
 	"scrmux/sdriver/rockchip-hdmirx/internal/bt"
 	"scrmux/sdriver/rockchip-hdmirx/internal/usbgadget"
 	"sync"
@@ -39,6 +40,7 @@ const (
 type Config struct {
 	HCIDevice string
 	BondPath  string
+	Audio     *audio.UAC1Sink
 }
 
 type inputState struct {
@@ -56,6 +58,7 @@ type Controller struct {
 	gadget *usbgadget.Device
 	proto  *protocol
 	waker  *bt.Waker
+	audio  *audio.UAC1Sink
 
 	stateMu  sync.RWMutex
 	state    inputState
@@ -77,14 +80,28 @@ func Start(parent context.Context, cfg Config) (*Controller, error) {
 	waker := bt.NewWaker(cfg.HCIDevice)
 	proto := newProtocol(localMAC, cfg.BondPath, waker.SetConsoleMAC)
 
-	gadget, err := usbgadget.Start(parent, buildGadgetSpec(pro2Serial), usbgadget.Hooks{
+	hooks := usbgadget.Hooks{
 		OnVendorControl: proto.HandleEP0Vendor,
-		OnReset:         proto.ResetSession,
-		OnActivity:      waker.CancelWake,
-	})
+		OnReset: func() {
+			proto.ResetSession()
+			if cfg.Audio != nil {
+				cfg.Audio.OnReset()
+			}
+		},
+		OnActivity: waker.CancelWake,
+	}
+	if cfg.Audio != nil {
+		hooks.OnClassControl = cfg.Audio.HandleClassControl
+		hooks.OnSetInterface = cfg.Audio.HandleSetInterface
+	}
+
+	gadget, err := usbgadget.Start(parent, buildGadgetSpec(pro2Serial, cfg.Audio), hooks)
 	if err != nil {
 		waker.Close()
 		return nil, err
+	}
+	if cfg.Audio != nil {
+		cfg.Audio.Attach(gadget)
 	}
 
 	ctx, cancel := context.WithCancel(parent)
@@ -92,6 +109,7 @@ func Start(parent context.Context, cfg Config) (*Controller, error) {
 		gadget: gadget,
 		proto:  proto,
 		waker:  waker,
+		audio:  cfg.Audio,
 		ctx:    ctx,
 		cancel: cancel,
 	}
@@ -144,11 +162,15 @@ func (c *Controller) Reset() {
 	c.stateMu.Unlock()
 }
 
+// Close() 中按顺序释放音频并给 waitWorkers 加上 1.5s 超时：
 func (c *Controller) Close() error {
 	c.once.Do(func() {
 		c.cancel()
 		if c.gadget != nil {
 			c.gadget.BeginClose()
+		}
+		if c.audio != nil {
+			c.audio.Close()
 		}
 		if c.waker != nil {
 			c.waker.Close()
@@ -177,6 +199,10 @@ func (c *Controller) Close() error {
 					c.gadget.KickWorkers()
 				}
 			}
+		}
+
+		if c.gadget != nil {
+			c.gadget.FinishClose()
 		}
 	})
 	return nil

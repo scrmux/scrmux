@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"scrmux/sdriver"
+	"scrmux/sdriver/rockchip-hdmirx/internal/audio"
 	"scrmux/sdriver/rockchip-hdmirx/internal/usbgadget"
 	"sync"
 	"syscall"
@@ -24,9 +25,14 @@ const (
 	maxPendingQueue      = 64
 )
 
+type Config struct {
+	Audio *audio.UAC1Sink
+}
+
 // Backend 通过 raw-gadget 向 PC 模拟复合 USB 键鼠与数位板手写笔（满足 input.Backend）。
 type Backend struct {
 	gadget *usbgadget.Device
+	audio  *audio.UAC1Sink
 
 	// Keyboard state & ordered queue
 	kbMu   sync.Mutex
@@ -60,9 +66,10 @@ type Backend struct {
 	once   sync.Once
 }
 
-func Start(parent context.Context) (*Backend, error) {
+func Start(parent context.Context, cfg Config) (*Backend, error) {
 	ctx, cancel := context.WithCancel(parent)
 	b := &Backend{
+		audio:  cfg.Audio,
 		kbCh:   make(chan [8]byte, maxPendingQueue),
 		ptrSig: make(chan struct{}, 1),
 		penSig: make(chan struct{}, 1),
@@ -70,14 +77,28 @@ func Start(parent context.Context) (*Backend, error) {
 		cancel: cancel,
 	}
 
-	gadget, err := usbgadget.Start(parent, buildGadgetSpec(), usbgadget.Hooks{
-		OnReset: b.Reset,
-	})
+	hooks := usbgadget.Hooks{
+		OnReset: func() {
+			b.Reset()
+			if cfg.Audio != nil {
+				cfg.Audio.OnReset()
+			}
+		},
+	}
+	if cfg.Audio != nil {
+		hooks.OnClassControl = cfg.Audio.HandleClassControl
+		hooks.OnSetInterface = cfg.Audio.HandleSetInterface
+	}
+
+	gadget, err := usbgadget.Start(parent, buildGadgetSpec(cfg.Audio), hooks)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
 	b.gadget = gadget
+	if cfg.Audio != nil {
+		cfg.Audio.Attach(gadget)
+	}
 
 	b.wg.Add(3)
 	go b.keyboardLoop()
@@ -150,6 +171,9 @@ func (b *Backend) Close() error {
 		b.cancel()
 		if b.gadget != nil {
 			b.gadget.BeginClose()
+		}
+		if b.audio != nil {
+			b.audio.Close()
 		}
 
 		done := make(chan struct{})

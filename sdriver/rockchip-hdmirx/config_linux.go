@@ -19,7 +19,6 @@ const (
 	defaultHeight = 1080
 )
 
-// DeviceType 定义目标设备类型，决定自动启用的输入后端。
 type DeviceType string
 
 const (
@@ -28,17 +27,32 @@ const (
 	DeviceTypeViewOnly DeviceType = "View Only"
 )
 
-// Config 为校验后的强类型驱动配置。
+type AudioSource string
+
+const (
+	AudioSourceNone      AudioSource = "none"
+	AudioSourceUSB       AudioSource = "usb"
+	AudioSourceBluetooth AudioSource = "bluetooth"
+)
+
 type Config struct {
 	Device      string
 	DeviceType  DeviceType
 	VideoCodec  string
 	BitRateBps  int
 	FPS         int
+	AudioSource AudioSource
+	BTAudioName string
 	HCIDevice   string
 	BondPath    string
-	BTAudio     bool
-	BTAudioName string
+}
+
+func (c Config) SupportsInput() bool {
+	return c.DeviceType == DeviceTypeSwitch || c.DeviceType == DeviceTypePC
+}
+
+func (c Config) SupportsAudio() bool {
+	return c.AudioSource == AudioSourceUSB || c.AudioSource == AudioSourceBluetooth
 }
 
 func ConfigDescription() []sdriver.ConfigParamDescription {
@@ -73,11 +87,13 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Description: "Target capture frame rate",
 		},
 		{
-			Name:        "bt_audio",
-			Type:        "boolean",
+			Name:        "audio_source",
+			Type:        "string",
 			Required:    false,
-			Default:     false,
-			Description: "Enable Bluetooth A2DP speaker mode for audio capture (requires ffmpeg & bluetoothd)",
+			Default:     string(AudioSourceUSB),
+			Options:     []string{string(AudioSourceNone), string(AudioSourceUSB), string(AudioSourceBluetooth)},
+			Badge:       true,
+			Description: "Audio capture source (usb: UAC1 over OTG, bluetooth: A2DP speaker)",
 		},
 		{
 			Name:        "device",
@@ -110,6 +126,17 @@ func parseConfig(raw map[string]string) (Config, error) {
 		return Config{}, err
 	}
 
+	audioSource, err := parseAudioSource(raw["audio_source"])
+	if err != nil {
+		return Config{}, err
+	}
+
+	// btAudioName := strings.TrimSpace(raw["bt_audio_name"])
+	// if btAudioName == "" {
+	// 	btAudioName = "Scrmux Audio"
+	// }
+	btAudioName := "Scrmux Audio"
+
 	device := strings.TrimSpace(raw["device"])
 	if device == "" {
 		device = "auto"
@@ -121,10 +148,10 @@ func parseConfig(raw map[string]string) (Config, error) {
 		VideoCodec:  codec,
 		BitRateBps:  bitRateMbps * 1_000_000,
 		FPS:         fps,
+		AudioSource: audioSource,
+		BTAudioName: btAudioName,
 		HCIDevice:   defaultHCIDev,
 		BondPath:    defaultBondPath(),
-		BTAudio:     strings.EqualFold(strings.TrimSpace(raw["bt_audio"]), "true"),
-		BTAudioName: "Scrmux Audio Receiver",
 	}, nil
 }
 
@@ -137,6 +164,18 @@ func parseDeviceType(value string) (DeviceType, error) {
 		return DeviceTypeViewOnly, nil
 	default:
 		return "", fmt.Errorf("unsupported device_type %q", value)
+	}
+}
+
+func parseAudioSource(value string) (AudioSource, error) {
+	v := AudioSource(strings.ToLower(strings.TrimSpace(value)))
+	switch v {
+	case "", AudioSourceNone:
+		return AudioSourceNone, nil
+	case AudioSourceUSB, AudioSourceBluetooth:
+		return v, nil
+	default:
+		return "", fmt.Errorf("unsupported audio_source %q", value)
 	}
 }
 
@@ -186,7 +225,6 @@ func noSignalFrame(codec string) []byte {
 	return noSignalH264
 }
 
-// releaseNativeEncoder 原子化释放嵌入式零拷贝编码器，避免重启时触发 ETXTBSY。
 func releaseNativeEncoder() (string, error) {
 	if len(nativeEncoder) == 0 {
 		return "", fmt.Errorf("embedded rk-hdmirx-enc is empty")
