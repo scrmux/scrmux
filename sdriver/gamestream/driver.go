@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-var _ sdriver.SDriver = (*Driver)(nil)
-
 type Driver struct {
 	cfg       *streamConfig
 	httpSess  *httpSession
@@ -161,7 +159,7 @@ func (d *Driver) RequestIDR(force bool) {
 func (d *Driver) Capabilities() sdriver.DriverCaps {
 	return sdriver.DriverCaps{
 		Platform:  sdriver.PLATFORM_WINDOWS,
-		Abilities: sdriver.ABILITY_CAN_VIDEO | sdriver.ABILITY_CAN_AUDIO | sdriver.ABILITY_CAN_INPUT,
+		Abilities: sdriver.ABILITY_CAN_VIDEO | sdriver.ABILITY_CAN_AUDIO | sdriver.ABILITY_CAN_INPUT | sdriver.ABILITY_CAN_GAMEPAD,
 		Protocol:  sdriver.PROTOCOL_SUNSHINE,
 	}
 }
