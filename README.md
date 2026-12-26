@@ -288,6 +288,7 @@ This project builds upon and integrates several open-source projects, models, an
 - **[WebSR](https://github.com/sb2702/websr)** — Super-resolution shader/inference implementation and pre-trained model weights.
 - **[Anime4K](https://github.com/bloc97/anime4k)** - Super resolution pre-trained model weights.
 - **[PaddleOCR (PP-OCR)](https://github.com/PaddlePaddle/PaddleOCR)** — Pre-trained text detection and recognition models (fetched dynamically by the client from Hugging Face at runtime).
+- **[NS-PC-Control](https://github.com/Dycool/NS-PC-Control)** - NS PRO 2 Gamepad protocol
 
 ## 📄 License
 
