@@ -162,20 +162,21 @@ func (c *Controller) Close() error {
 
 		ticker := time.NewTicker(10 * time.Millisecond)
 		defer ticker.Stop()
+		deadline := time.NewTimer(1500 * time.Millisecond)
+		defer deadline.Stop()
 	waitWorkers:
 		for {
 			select {
 			case <-done:
+				break waitWorkers
+			case <-deadline.C:
+				log.Printf("[pro2-usb] warning: workers timeout, forcing gadget close")
 				break waitWorkers
 			case <-ticker.C:
 				if c.gadget != nil {
 					c.gadget.KickWorkers()
 				}
 			}
-		}
-
-		if c.gadget != nil {
-			c.gadget.FinishClose()
 		}
 	})
 	return nil

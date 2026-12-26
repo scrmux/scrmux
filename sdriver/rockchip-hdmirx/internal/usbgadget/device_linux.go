@@ -147,7 +147,7 @@ func Start(parent context.Context, spec Spec, hooks Hooks) (*Device, error) {
 	var (
 		fd         = -1
 		driverUsed string
-		lastErr    error
+		errs       []error
 	)
 	for _, drv := range candidates {
 		tryFD, err := openAndRunRawGadget(drv, udc, spec.Speed)
@@ -156,10 +156,10 @@ func Start(parent context.Context, spec Spec, hooks Hooks) (*Device, error) {
 			driverUsed = drv
 			break
 		}
-		lastErr = err
+		errs = append(errs, err)
 	}
 	if fd < 0 {
-		return nil, fmt.Errorf("raw-gadget init/run failed for UDC %s: %w", udc, lastErr)
+		return nil, fmt.Errorf("raw-gadget init/run failed for UDC %s: %w", udc, errors.Join(errs...))
 	}
 
 	eps := make(map[byte]*atomic.Int32, len(spec.Endpoints))
@@ -272,10 +272,15 @@ func (d *Device) FinishClose() {
 		}()
 		ticker := time.NewTicker(10 * time.Millisecond)
 		defer ticker.Stop()
+		deadline := time.NewTimer(1500 * time.Millisecond)
+		defer deadline.Stop()
 	waitEP0:
 		for {
 			select {
 			case <-done:
+				break waitEP0
+			case <-deadline.C:
+				log.Printf("[%s] warning: ep0Loop timeout, forcing fd close", d.spec.Name)
 				break waitEP0
 			case <-ticker.C:
 				d.KickWorkers()

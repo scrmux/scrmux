@@ -173,8 +173,8 @@ func (t *sbcToOpusTranscoder) readLoop(ctx context.Context, streamStart time.Tim
 			continue
 		}
 
-		// 与 video.Pipeline 共享同一个 streamStart 基准（毫秒级 PTS）。
-		pts := uint64(time.Since(streamStart).Milliseconds())
+		// 与 video.Pipeline 共享同一个 streamStart 基准（微秒级 PTS）。
+		pts := uint64(time.Since(streamStart).Microseconds())
 		if onPacket != nil {
 			onPacket(pkt, pts)
 		}

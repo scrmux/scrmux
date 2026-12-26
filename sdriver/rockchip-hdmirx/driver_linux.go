@@ -3,17 +3,22 @@ package rockchiphdmirx
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"scrmux/consts"
 	"scrmux/sdriver"
+	"scrmux/sdriver/rockchip-hdmirx/internal/audio"
 	"scrmux/sdriver/rockchip-hdmirx/internal/input"
 	"scrmux/sdriver/rockchip-hdmirx/internal/input/switchpro2"
 	"scrmux/sdriver/rockchip-hdmirx/internal/input/usbkm"
 	"scrmux/sdriver/rockchip-hdmirx/internal/video"
 	"sync"
+	"time"
 )
 
 type Driver struct {
-	cfg Config
+	cfg         Config
+	streamStart time.Time
 
 	videoChan   chan sdriver.AVBox
 	audioChan   chan sdriver.AVBox
@@ -24,6 +29,9 @@ type Driver struct {
 
 	inputMu sync.RWMutex
 	input   input.Backend
+
+	audioMu sync.Mutex
+	btAudio *audio.BTA2DPSink
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -57,9 +65,21 @@ func New(rawConfig map[string]string) (*Driver, error) {
 	log.Printf("[rockchip-hdmirx] using zero-copy DMABUF encoder: %s", nativeEncPath)
 
 	ctx, cancel := context.WithCancel(context.Background())
+	now := time.Now()
+
+	meta := sdriver.MediaMeta{
+		VideoCodec: cfg.VideoCodec,
+		Width:      defaultWidth,
+		Height:     defaultHeight,
+		FPS:        uint32(cfg.FPS),
+	}
+	if cfg.BTAudio {
+		meta.AudioCodec = consts.CODEC_TYPE_OPUS
+	}
 
 	d := &Driver{
 		cfg:         cfg,
+		streamStart: now,
 		videoChan:   make(chan sdriver.AVBox, 6),
 		audioChan:   make(chan sdriver.AVBox, 16),
 		msgChan:     make(chan sdriver.Event, 10),
@@ -68,15 +88,9 @@ func New(rawConfig map[string]string) (*Driver, error) {
 		ctx:         ctx,
 		cancel:      cancel,
 		videoDone:   make(chan struct{}),
-		meta: sdriver.MediaMeta{
-			VideoCodec: cfg.VideoCodec,
-			Width:      defaultWidth,
-			Height:     defaultHeight,
-			FPS:        uint32(cfg.FPS),
-		},
+		meta:        meta,
 	}
 
-	// 启动前做一次最佳努力分辨率探测（无信号不报错）
 	if sig := video.ProbeSignalDevice(cfg.Device); sig.State == video.SignalLocked {
 		d.meta.Width = uint32(sig.Width)
 		d.meta.Height = uint32(sig.Height)
@@ -91,6 +105,7 @@ func New(rawConfig map[string]string) (*Driver, error) {
 			FPS:           cfg.FPS,
 			NativeEncPath: nativeEncPath,
 			NoSignalFrame: noSignalFrame(cfg.VideoCodec),
+			StreamStart:   now,
 		},
 		video.Callbacks{
 			OnFrame:      d.onVideoFrame,
@@ -111,6 +126,7 @@ func (d *Driver) GetReceivers() (<-chan sdriver.AVBox, <-chan sdriver.AVBox, cha
 func (d *Driver) Start() error {
 	d.startOnce.Do(func() {
 		d.startInputBackend()
+		d.startAudioBackend()
 		go func() {
 			defer close(d.videoDone)
 			defer d.closeChannels()
@@ -135,15 +151,14 @@ func (d *Driver) RequestIDR(force bool) {
 func (d *Driver) Capabilities() sdriver.DriverCaps {
 	abilities := sdriver.ABILITY_CAN_VIDEO
 	switch d.cfg.DeviceType {
-	case DeviceTypePC:
-		abilities |= sdriver.ABILITY_CAN_INPUT
 	case DeviceTypeSwitch:
 		abilities |= sdriver.ABILITY_CAN_GAMEPAD
+	case DeviceTypePC:
+		abilities |= sdriver.ABILITY_CAN_INPUT
 	}
-	// 后续蓝牙音频管线接入后启用：
-	// if d.cfg.BTAudio {
-	// 	abilities |= sdriver.ABILITY_CAN_AUDIO
-	// }
+	if d.cfg.BTAudio {
+		abilities |= sdriver.ABILITY_CAN_AUDIO
+	}
 	return sdriver.DriverCaps{
 		Abilities: byte(abilities),
 		Platform:  sdriver.PLATFORM_OTHER,
@@ -162,14 +177,32 @@ func (d *Driver) Stop() {
 		d.cancel()
 		d.video.KillActive()
 
+		d.audioMu.Lock()
+		btSink := d.btAudio
+		d.btAudio = nil
+		d.audioMu.Unlock()
+
 		d.inputMu.Lock()
 		backend := d.input
 		d.input = input.NopBackend{}
 		d.inputMu.Unlock()
 
-		if backend != nil {
-			_ = backend.Close()
+		var wg sync.WaitGroup
+		if btSink != nil {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_ = btSink.Close()
+			}()
 		}
+		if backend != nil {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_ = backend.Close()
+			}()
+		}
+		wg.Wait()
 	})
 }
 
@@ -199,6 +232,31 @@ func (d *Driver) startInputBackend() {
 	d.inputMu.Lock()
 	d.input = backend
 	d.inputMu.Unlock()
+}
+
+func (d *Driver) startAudioBackend() {
+	if !d.cfg.BTAudio {
+		return
+	}
+	sink, err := audio.StartBTA2DP(d.ctx, audio.BTA2DPConfig{
+		HCIDevice:   d.cfg.HCIDevice,
+		Alias:       d.cfg.BTAudioName,
+		StreamStart: d.streamStart,
+		OnFrame:     d.trySendAudioBox,
+	})
+	if err != nil {
+		msg := fmt.Sprintf("[bt-audio] Bluetooth audio unavailable: %v", err)
+		log.Print(msg)
+		select {
+		case d.msgChan <- sdriver.TextMsgEvent{Msg: msg}:
+		default:
+		}
+		return
+	}
+
+	d.audioMu.Lock()
+	d.btAudio = sink
+	d.audioMu.Unlock()
 }
 
 func (d *Driver) currentInput() input.Backend {
@@ -250,7 +308,6 @@ func (d *Driver) sendVideoBoxFresh(box sdriver.AVBox) bool {
 		return true
 	default:
 	}
-	// 通道满时淘汰一帧旧数据，确保新关键帧不被丢弃
 	select {
 	case <-d.videoChan:
 	default:
@@ -260,6 +317,27 @@ func (d *Driver) sendVideoBoxFresh(box sdriver.AVBox) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func (d *Driver) trySendAudioBox(box sdriver.AVBox) {
+	d.sendMu.RLock()
+	defer d.sendMu.RUnlock()
+	if d.closed {
+		return
+	}
+	select {
+	case d.audioChan <- box:
+	default:
+		// 下游消费跟不上时丢弃最旧音频包，保持实时性
+		select {
+		case <-d.audioChan:
+		default:
+		}
+		select {
+		case d.audioChan <- box:
+		default:
+		}
 	}
 }
 

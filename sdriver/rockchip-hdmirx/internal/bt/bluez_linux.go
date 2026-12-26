@@ -2,10 +2,12 @@
 package bt
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
@@ -118,8 +120,10 @@ func (a *AutoAgent) Close() {
 		if a.conn == nil {
 			return
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
 		mgr := a.conn.Object(BlueZBusName, dbus.ObjectPath("/org/bluez"))
-		_ = mgr.Call(BlueZAgentMgr+".UnregisterAgent", 0, BlueZAgentPath).Err
+		_ = mgr.CallWithContext(ctx, BlueZAgentMgr+".UnregisterAgent", 0, BlueZAgentPath).Err
 		_ = a.conn.Export(nil, BlueZAgentPath, BlueZAgentIface)
 		_ = a.conn.Export(nil, BlueZAgentPath, "org.freedesktop.DBus.Introspectable")
 	})

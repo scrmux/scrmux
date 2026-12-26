@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"log"
 	"math"
 	"scrmux/sdriver"
 	"scrmux/sdriver/rockchip-hdmirx/internal/usbgadget"
@@ -159,10 +160,15 @@ func (b *Backend) Close() error {
 
 		ticker := time.NewTicker(10 * time.Millisecond)
 		defer ticker.Stop()
+		deadline := time.NewTimer(1500 * time.Millisecond)
+		defer deadline.Stop()
 	waitWorkers:
 		for {
 			select {
 			case <-done:
+				break waitWorkers
+			case <-deadline.C:
+				log.Printf("[usbkm] warning: workers timeout, forcing gadget close")
 				break waitWorkers
 			case <-ticker.C:
 				if b.gadget != nil {

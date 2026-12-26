@@ -169,21 +169,33 @@ func (s *BTA2DPSink) registerEndpoint() error {
 func (s *BTA2DPSink) Close() error {
 	s.once.Do(func() {
 		s.cancel()
-		s.stopActiveStream()
+		s.stopActiveStreamTimeout(1500 * time.Millisecond)
 
 		if s.conn != nil {
 			s.conn.RemoveSignal(s.sigCh)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			adapter := s.conn.Object(bt.BlueZBusName, bt.AdapterPath(s.cfg.HCIDevice))
-			_ = adapter.Call(bluezMediaIface+".UnregisterEndpoint", 0, a2dpEndpointPath).Err
+			_ = adapter.CallWithContext(ctx, bluezMediaIface+".UnregisterEndpoint", 0, a2dpEndpointPath).Err
+			cancel()
 			_ = s.conn.Export(nil, a2dpEndpointPath, bluezEndpointIface)
 			_ = s.conn.Export(nil, a2dpEndpointPath, "org.freedesktop.DBus.Introspectable")
 		}
 		if s.agent != nil {
 			s.agent.Close()
 		}
-		s.wg.Wait()
 		if s.conn != nil {
 			_ = s.conn.Close()
+		}
+
+		done := make(chan struct{})
+		go func() {
+			s.wg.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			log.Printf("[bt-audio] warning: signalLoop timeout on close")
 		}
 		log.Printf("[bt-audio] A2DP Sink stopped")
 	})
@@ -318,7 +330,7 @@ func (s *BTA2DPSink) tryStartStream(transport dbus.ObjectPath) {
 		writeMTU uint16
 	)
 	obj := s.conn.Object(bt.BlueZBusName, transport)
-	if err := obj.Call(bluezTransportIface+".Acquire", 0).Store(&rawFD, &readMTU, &writeMTU); err != nil {
+	if err := obj.CallWithContext(streamCtx, bluezTransportIface+".Acquire", 0).Store(&rawFD, &readMTU, &writeMTU); err != nil {
 		log.Printf("[bt-audio] Acquire(%s) failed: %v", transport, err)
 		return
 	}
@@ -333,7 +345,7 @@ func (s *BTA2DPSink) tryStartStream(transport dbus.ObjectPath) {
 	sockFile := os.NewFile(uintptr(fd), "a2dp-sbc")
 	defer func() {
 		_ = sockFile.Close()
-		_ = obj.Call(bluezTransportIface+".Release", 0).Err
+		_ = obj.CallWithContext(streamCtx, bluezTransportIface+".Release", 0).Err
 		log.Printf("[bt-audio] streaming stopped on %s", transport)
 	}()
 
@@ -399,6 +411,10 @@ func (s *BTA2DPSink) tryStartStream(transport dbus.ObjectPath) {
 }
 
 func (s *BTA2DPSink) stopActiveStream() {
+	s.stopActiveStreamTimeout(2 * time.Second)
+}
+
+func (s *BTA2DPSink) stopActiveStreamTimeout(timeout time.Duration) {
 	s.mu.Lock()
 	cancel := s.streamCancel
 	done := s.streamDone
@@ -408,7 +424,11 @@ func (s *BTA2DPSink) stopActiveStream() {
 		cancel()
 	}
 	if done != nil {
-		<-done
+		select {
+		case <-done:
+		case <-time.After(timeout):
+			log.Printf("[bt-audio] warning: active stream did not stop within %v", timeout)
+		}
 	}
 }
 
