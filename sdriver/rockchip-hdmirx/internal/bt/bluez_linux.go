@@ -104,7 +104,7 @@ func RegisterAutoAgent(conn *dbus.Conn) (*AutoAgent, error) {
 	}
 
 	mgr := conn.Object(BlueZBusName, dbus.ObjectPath("/org/bluez"))
-	if err := mgr.Call(BlueZAgentMgr+".RegisterAgent", 0, BlueZAgentPath, "NoInputNoOutput").Err; err != nil {
+	if err := mgr.Call(BlueZAgentMgr+".RegisterAgent", 0, BlueZAgentPath, "DisplayYesNo").Err; err != nil {
 		if !strings.Contains(err.Error(), "AlreadyExists") {
 			return nil, fmt.Errorf("RegisterAgent: %w", err)
 		}
@@ -160,19 +160,19 @@ func (a *AutoAgent) DisplayPasskey(device dbus.ObjectPath, passkey uint32, enter
 
 func (a *AutoAgent) RequestConfirmation(device dbus.ObjectPath, passkey uint32) *dbus.Error {
 	log.Printf("[bt-audio] auto-confirm pairing for %s (passkey=%06d)", device, passkey)
-	a.trustDevice(device)
+	go a.trustDevice(device)
 	return nil
 }
 
 func (a *AutoAgent) RequestAuthorization(device dbus.ObjectPath) *dbus.Error {
 	log.Printf("[bt-audio] auto-authorize device %s", device)
-	a.trustDevice(device)
+	go a.trustDevice(device)
 	return nil
 }
 
 func (a *AutoAgent) AuthorizeService(device dbus.ObjectPath, uuid string) *dbus.Error {
 	log.Printf("[bt-audio] authorize service %s for %s", uuid, device)
-	a.trustDevice(device)
+	go a.trustDevice(device)
 	return nil
 }
 
