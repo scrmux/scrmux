@@ -19,6 +19,8 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 		{Name: "video_bit_rate", Type: "slider", Required: true, Default: 8, Unit: "Mbps", Min: 1, Max: 100, Step: 1, Badge: true, Description: "video bit rate"},
 		{Name: "frame_rate", Type: "integer", Required: false, Default: 60, Options: []string{"30", "60", "90", "120"}, Description: "capture frame rate"},
 		{Name: "resolution", Type: "string", Required: true, Default: "1920x1080", Options: []string{"3840x2160", "2560x1600", "2560x1440", "1920x1080", "1280x720"}, Badge: true, Description: "resolution (might not work)"},
+		{Name: "gamepad_enable", Type: "boolean", Required: false, Default: true, Description: "Enable Switch 2 Pro Controller USB Gadget"},
+		{Name: "gamepad_layout", Type: "string", Required: false, Default: "nintendo", Options: []string{"nintendo", "xbox"}, Description: "ABXY layout mapping"},
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"scrmux/consts"
 	"scrmux/sdriver"
 	"strconv"
@@ -47,6 +48,10 @@ type Driver struct {
 	outputFormat string
 	bitRate      string
 	fps          int
+
+	gamepad *pro2Controller
+	bleWake *switch2BLEWaker
+	inNoSig atomic.Bool
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -180,6 +185,29 @@ func New(config map[string]string) (*Driver, error) {
 			codec, d.meta.Width, d.meta.Height, noSig.encoder, len(noSig.bundled), noSig.nalSummary)
 	}
 
+	d.bleWake = newSwitch2BLEWaker(0, "")
+
+	if strings.ToLower(config["gamepad_enable"]) != "false" {
+		localMAC, err := readLocalHCIMAC("hci0")
+		if err != nil {
+			log.Printf("[pro2-usb] warning: unable to read hci0 MAC (%v), using fallback", err)
+			localMAC = [6]byte{0x94, 0x53, 0xFF, 0xED, 0xED, 0xE1}
+		}
+		swapABXY := strings.ToLower(config["gamepad_layout"]) != "xbox"
+		bondPath := filepath.Join(os.TempDir(), "scrmux_switch2_bond.json")
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			bondPath = filepath.Join(home, ".config", "scrmux", "switch2_bond.json")
+		}
+		pad, err := startPro2Controller(ctx, localMAC, bondPath, swapABXY, false, func(mac [6]byte) {
+			d.bleWake.SetConsoleMAC(mac)
+		})
+		if err != nil {
+			log.Printf("[pro2-usb] warning: Pro 2 USB gadget unavailable: %v", err)
+		} else {
+			d.gamepad = pad
+		}
+	}
+
 	return d, nil
 }
 
@@ -196,40 +224,6 @@ func (d *Driver) Start() error {
 }
 
 func (d *Driver) Pause() {}
-
-func (d *Driver) SendEvent(event sdriver.Event) error {
-	return errors.New("rockchip-hdmirx does not support control events")
-}
-
-func (d *Driver) RequestIDR(firstFrame bool) {
-	// 正在零拷贝推流时，直接发 SIGUSR1 让硬件 VPU 下一帧产出最新画面真 IDR
-	if d.nativeEnc != "" && d.signalActiveCmd(syscall.SIGUSR1) {
-		return
-	}
-
-	d.mu.RLock()
-	var bundled []byte
-	if len(d.lastKeyPkt) > 0 {
-		bundled = append([]byte(nil), d.lastKeyPkt...)
-	} else {
-		for _, nal := range [][]byte{d.lastVPS, d.lastSPS, d.lastPPS} {
-			if len(nal) > 0 {
-				bundled = append(bundled, annexBStartCode...)
-				bundled = append(bundled, nal...)
-			}
-		}
-		for _, slice := range d.lastIDRSlices {
-			if len(slice) > 0 {
-				bundled = append(bundled, annexBStartCode...)
-				bundled = append(bundled, slice...)
-			}
-		}
-	}
-	d.mu.RUnlock()
-	if len(bundled) > 0 {
-		d.trySendVideoBox(sdriver.AVBox{Data: bundled, NoDuration: true})
-	}
-}
 
 func (d *Driver) signalActiveCmd(sig syscall.Signal) bool {
 	d.procMu.Lock()
@@ -268,6 +262,9 @@ func (d *Driver) Stop() {
 	d.stopOnce.Do(func() {
 		d.cancel()
 		d.killActiveCmd()
+		if d.gamepad != nil {
+			d.gamepad.Close()
+		}
 	})
 }
 
@@ -371,6 +368,11 @@ func (d *Driver) supervisorLoop() {
 // while polling V4L2 until a valid HDMI signal returns. Returns false if Stop() was called.
 func (d *Driver) runNoSignalLoop(mon *v4l2Monitor) bool {
 	defer mon.Close()
+	d.inNoSig.Store(true)
+	if d.gamepad != nil {
+		d.gamepad.ResetInput()
+	}
+	defer d.inNoSig.Store(false)
 	log.Printf("[rockchip-hdmirx] HDMI signal lost, switching to NO-SIGNAL placeholder")
 	d.droppingUntilIDR.Store(false)
 	d.setCachedKeyframe(d.noSignal)
