@@ -1,3 +1,4 @@
+// pro2_proto_linux.go
 package rockchiphdmirx
 
 import (
@@ -144,13 +145,13 @@ func (p *pro2Protocol) initFactoryData() {
 	p.ctrlInfo = [16]byte{
 		0x01, 0x01, 0x05, 0x00, 0x00, 0x00, 0x0C, 0x00,
 		0x00, 0x00,
-		p.localBTAddr[0], p.localBTAddr[1], p.localBTAddr[2],
-		p.localBTAddr[3], p.localBTAddr[4], p.localBTAddr[5],
+		p.localBTAddr[5], p.localBTAddr[4], p.localBTAddr[3],
+		p.localBTAddr[2], p.localBTAddr[1], p.localBTAddr[0],
 	}
 	p.pairingInfo = [9]byte{
 		0x01, 0x04, 0x01,
-		p.localBTAddr[0], p.localBTAddr[1], p.localBTAddr[2],
-		p.localBTAddr[3], p.localBTAddr[4], p.localBTAddr[5],
+		p.localBTAddr[5], p.localBTAddr[4], p.localBTAddr[3],
+		p.localBTAddr[2], p.localBTAddr[1], p.localBTAddr[0],
 	}
 }
 

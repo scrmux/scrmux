@@ -293,15 +293,6 @@ type GetClipboardEvent struct {
 	CopyKey uint8 // 是否模拟复制按键
 }
 
-// type AndroidFilePushEvent struct {
-// 	FileName string
-// 	Content  []byte
-// }
-
-// func (e AndroidFilePushEvent) Type() EventType {
-// 	return EVENT_TYPE_ANDROID_FILE_PUSH
-// }
-
 func (e GetClipboardEvent) Type() EventType {
 	return EVENT_TYPE_GET_CLIPBOARD
 }

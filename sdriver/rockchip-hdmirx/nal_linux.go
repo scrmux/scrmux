@@ -1,3 +1,4 @@
+// nal_linux.go
 package rockchiphdmirx
 
 import (

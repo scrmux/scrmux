@@ -1,3 +1,4 @@
+// input_linux.go
 package rockchiphdmirx
 
 import (
@@ -9,13 +10,22 @@ func (d *Driver) SendEvent(event sdriver.Event) error {
 	switch e := event.(type) {
 	case sdriver.GamepadEvent:
 		// log.Println("Gamepad event:", e)
+
 		if d.gamepad != nil {
 			d.gamepad.Update(e)
 		}
 		// Switch 2 is sleeping (NO-SIGNAL): pressing HOME triggers BLE wake beacon.
-		if d.bleWake != nil && d.inNoSig.Load() && (e.Buttons&gsBtnSpecial) != 0 {
-			d.bleWake.TriggerAsync()
+		homeNow := (d.gamepad.state.buttons & gsBtnSpecial) != 0
+		homeEdge := homeNow && !d.gamepad.lastHome
+		d.gamepad.lastHome = homeNow
+
+		if homeEdge && d.gamepad.waker != nil {
+			reporting, _, _ := d.gamepad.proto.ReportingState()
+			if !d.gamepad.gadget.IsConfigured() || d.gamepad.gadget.IsSuspended() || !reporting {
+				d.gamepad.waker.TriggerWake(d.gamepad.ctx)
+			}
 		}
+
 		return nil
 	case sdriver.IDRReqEvent:
 		d.RequestIDR(true)

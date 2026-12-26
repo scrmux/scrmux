@@ -1,11 +1,12 @@
 // Backend Definition for platform, abilities, and protocol constants
 // const (
-// 	ABILITY_CAN_CLIPBOARD = 0b000001
-// 	ABILITY_CAN_UHID      = 0b000010
-// 	ABILITY_CAN_INPUT     = 0b000100
-// 	ABILITY_CAN_AUDIO     = 0b001000
-// 	ABILITY_CAN_VIDEO     = 0b010000
-// 	ABILITY_CAN_SHELL     = 0b100000
+// ABILITY_CAN_VIDEO     = 0b0000001
+// ABILITY_CAN_AUDIO     = 0b0000010
+// ABILITY_CAN_INPUT     = 0b0000100
+// ABILITY_CAN_GAMEPAD   = 0b0001000
+// ABILITY_CAN_CLIPBOARD = 0b0010000
+// ABILITY_CAN_UHID      = 0b0100000
+// ABILITY_CAN_SHELL     = 0b1000000
 // 	PLATFORM_OTHER        = 0b0000
 // 	PLATFORM_ANDROID      = 0b0001
 // 	PLATFORM_LINUX        = 0b0010
@@ -31,12 +32,13 @@ const PLATFORM_WINDOWS = 0b0100;
 const PLATFORM_MACOS = 0b1000;
 const PLATFORM_OTHER = 0b0000;
 
-const ABILITY_CAN_CLIPBOARD = 0b000001;
-const ABILITY_CAN_UHID = 0b000010;
-const ABILITY_CAN_INPUT = 0b000100;
-const ABILITY_CAN_AUDIO = 0b001000;
-const ABILITY_CAN_VIDEO = 0b010000;
-const ABILITY_CAN_SHELL = 0b100000;
+const ABILITY_CAN_VIDEO = 0b0000001;
+const ABILITY_CAN_AUDIO = 0b0000010;
+const ABILITY_CAN_INPUT = 0b0000100;
+const ABILITY_CAN_GAMEPAD = 0b0001000;
+const ABILITY_CAN_CLIPBOARD = 0b0010000;
+const ABILITY_CAN_UHID = 0b0100000;
+const ABILITY_CAN_SHELL = 0b1000000;
 
 const PROTOCOL_SCRCPY = 0b11;
 const PROTOCOL_SUNSHINE = 0b10;
@@ -83,6 +85,10 @@ export class Capability {
         return (this.caps.abilities & ABILITY_CAN_INPUT) !== 0;
     }
 
+    canGamepad() {
+        return (this.caps.abilities & ABILITY_CAN_GAMEPAD) !== 0;
+    }
+
     canShell() {
         return (this.caps.abilities & ABILITY_CAN_SHELL) !== 0;
     }
@@ -127,6 +133,9 @@ export class Capability {
             case "can_input":
             case "input":
                 return this.canInput();
+            case "can_gamepad":
+            case "gamepad":
+                return this.canGamepad();
             case "can_audio":
             case "audio":
                 return this.canAudio();

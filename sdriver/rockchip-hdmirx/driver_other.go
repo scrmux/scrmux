@@ -1,5 +1,6 @@
 //go:build !linux
 
+// driver_other.go
 package rockchiphdmirx
 
 import (

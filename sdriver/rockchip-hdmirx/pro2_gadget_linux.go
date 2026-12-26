@@ -1,3 +1,4 @@
+// pro2_gadget_linux.go
 package rockchiphdmirx
 
 import (
@@ -9,10 +10,12 @@ import (
 	"io"
 	"log"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -146,9 +149,17 @@ type pro2Gadget struct {
 	configuredOnce bool
 	currentConfig  byte
 
+	suspended  atomic.Bool
+	onActivity func()
+
 	ctx    context.Context
 	cancel context.CancelFunc
 	once   sync.Once
+
+	closing    atomic.Bool
+	ep0WG      sync.WaitGroup
+	tidMu      sync.Mutex
+	workerTIDs map[int]struct{}
 }
 
 func startPro2Gadget(parent context.Context, serial string, proto *pro2Protocol) (*pro2Gadget, error) {
@@ -197,15 +208,17 @@ func startPro2Gadget(parent context.Context, serial string, proto *pro2Protocol)
 			0x06: buildUTF16StringDesc("Vendor"),
 			0xEE: pro2MSOSStringDesc,
 		},
-		proto:  proto,
-		ctx:    ctx,
-		cancel: cancel,
+		proto:      proto,
+		workerTIDs: make(map[int]struct{}),
+		ctx:        ctx,
+		cancel:     cancel,
 	}
 	g.epHIDIn.Store(-1)
 	g.epHIDOut.Store(-1)
 	g.epBulkOut.Store(-1)
 	g.epBulkIn.Store(-1)
 
+	g.ep0WG.Add(1)
 	go g.ep0Loop()
 
 	log.Printf("[pro2-usb] raw-gadget 057E:2069 bound (driver=%s, udc=%s)", driverUsed, udc)
@@ -227,29 +240,90 @@ func openAndRunRawGadget(driverName, deviceName string) (int, error) {
 		_ = syscall.Close(fd)
 		return -1, fmt.Errorf("USB_RAW_IOCTL_INIT(%s,%s): %w", driverName, deviceName, err)
 	}
-	if _, err := rawIoctl(fd, usbRawIoctlRun, 0); err != nil {
-		_ = syscall.Close(fd)
-		return -1, fmt.Errorf("USB_RAW_IOCTL_RUN(%s,%s): %w", driverName, deviceName, err)
+	var runErr error
+	for i := 0; i < 10; i++ {
+		if _, runErr = rawIoctl(fd, usbRawIoctlRun, 0); runErr == nil {
+			return fd, nil
+		}
+		if !errors.Is(runErr, syscall.EBUSY) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	return fd, nil
+	_ = syscall.Close(fd)
+	return -1, fmt.Errorf("USB_RAW_IOCTL_RUN(%s,%s): %w", driverName, deviceName, runErr)
 }
 
 func (g *pro2Gadget) IsConfigured() bool {
 	return g.configured.Load()
 }
 
-func (g *pro2Gadget) Close() {
+// RegisterWorker pins the calling goroutine to an OS thread and registers its TID
+// so BeginClose/KickWorkers can interrupt blocking raw-gadget ioctls with SIGURG.
+func (g *pro2Gadget) RegisterWorker() func() {
+	runtime.LockOSThread()
+	tid := syscall.Gettid()
+	g.tidMu.Lock()
+	g.workerTIDs[tid] = struct{}{}
+	g.tidMu.Unlock()
+	return func() {
+		g.tidMu.Lock()
+		delete(g.workerTIDs, tid)
+		g.tidMu.Unlock()
+		runtime.UnlockOSThread()
+	}
+}
+
+func (g *pro2Gadget) KickWorkers() {
+	pid := os.Getpid()
+	g.tidMu.Lock()
+	tids := make([]int, 0, len(g.workerTIDs))
+	for tid := range g.workerTIDs {
+		tids = append(tids, tid)
+	}
+	g.tidMu.Unlock()
+	for _, tid := range tids {
+		_ = syscall.Tgkill(pid, tid, syscall.SIGURG)
+	}
+}
+
+func (g *pro2Gadget) BeginClose() {
+	g.closing.Store(true)
+	g.cancel()
+	g.disableAllEndpoints()
+	g.KickWorkers()
+}
+
+func (g *pro2Gadget) FinishClose() {
 	g.once.Do(func() {
-		g.cancel()
-		g.disableAllEndpoints()
+		done := make(chan struct{})
+		go func() {
+			g.ep0WG.Wait()
+			close(done)
+		}()
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+	waitEP0:
+		for {
+			select {
+			case <-done:
+				break waitEP0
+			case <-ticker.C:
+				g.KickWorkers()
+			}
+		}
 		if g.fd >= 0 {
 			_ = syscall.Close(g.fd)
 			g.fd = -1
 		}
-		log.Printf("[pro2-usb] raw-gadget closed")
+		log.Printf("[pro2-usb] raw-gadget closed and UDC released")
 	})
 }
 
+func (g *pro2Gadget) Close() {
+	g.BeginClose()
+	g.FinishClose()
+}
 func (g *pro2Gadget) ReadBulk(dst []byte) (int, error) {
 	ep := g.epBulkOut.Load()
 	if ep < 0 {
@@ -335,9 +409,11 @@ func (g *pro2Gadget) epRead(ep uint16, dst []byte) (int, error) {
 }
 
 func (g *pro2Gadget) ep0Loop() {
+	defer g.ep0WG.Done()
+	defer g.RegisterWorker()()
 	var ev usbRawEvent
 	for {
-		if g.ctx.Err() != nil {
+		if g.closing.Load() || g.ctx.Err() != nil {
 			return
 		}
 		ev.typ = 0
@@ -345,12 +421,13 @@ func (g *pro2Gadget) ep0Loop() {
 
 		_, err := rawIoctl(g.fd, usbRawIoctlEventFetch, uintptr(unsafe.Pointer(&ev)))
 		if err != nil {
+			if g.closing.Load() || g.ctx.Err() != nil {
+				return
+			}
 			if errors.Is(err, syscall.EINTR) {
 				continue
 			}
-			if g.ctx.Err() == nil {
-				log.Printf("[pro2-usb] EVENT_FETCH ended: %v", err)
-			}
+			log.Printf("[pro2-usb] EVENT_FETCH ended: %v", err)
 			return
 		}
 
@@ -359,20 +436,27 @@ func (g *pro2Gadget) ep0Loop() {
 			log.Printf("[pro2-usb] event: CONNECT")
 		case usbRawEventReset:
 			log.Printf("[pro2-usb] event: RESET")
+			g.suspended.Store(false)
 			g.disableAllEndpoints()
 			if g.proto != nil {
 				g.proto.ResetSession()
 			}
 		case usbRawEventDisconnect:
 			log.Printf("[pro2-usb] event: DISCONNECT")
+			g.suspended.Store(false)
 			g.disableAllEndpoints()
 			if g.proto != nil {
 				g.proto.ResetSession()
 			}
 		case usbRawEventSuspend:
 			log.Printf("[pro2-usb] event: SUSPEND")
+			g.suspended.Store(true)
 		case usbRawEventResume:
 			log.Printf("[pro2-usb] event: RESUME")
+			g.suspended.Store(false)
+			if g.onActivity != nil {
+				g.onActivity()
+			}
 		case usbRawEventControl:
 			if ev.length < 8 {
 				continue
@@ -557,6 +641,10 @@ func (g *pro2Gadget) enableAllEndpoints() error {
 	g.epBulkOut.Store(int32(hBulkOut))
 	g.epBulkIn.Store(int32(hBulkIn))
 	g.configured.Store(true)
+	g.suspended.Store(false)
+	if g.onActivity != nil {
+		g.onActivity()
+	}
 
 	log.Printf("[pro2-usb] endpoints enabled: hidIn=%d hidOut=%d bulkOut=%d bulkIn=%d",
 		hHIDIn, hHIDOut, hBulkOut, hBulkIn)
@@ -666,4 +754,12 @@ func findUDC() (string, error) {
 		}
 	}
 	return "", errors.New("no USB Device Controller found in /sys/class/udc")
+}
+
+func (g *pro2Gadget) IsSuspended() bool {
+	return g.suspended.Load()
+}
+
+func (g *pro2Gadget) SetOnActivity(fn func()) {
+	g.onActivity = fn
 }

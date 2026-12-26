@@ -60,6 +60,9 @@ func (d DriverCaps) CanClipboard() bool {
 func (d DriverCaps) CanUHID() bool {
 	return (d.Abilities & ABILITY_CAN_UHID) != 0
 }
+func (d DriverCaps) CanGamepad() bool {
+	return (d.Abilities & ABILITY_CAN_GAMEPAD) != 0
+}
 func (d DriverCaps) CanInput() bool {
 	return (d.Abilities & ABILITY_CAN_INPUT) != 0
 }
@@ -74,17 +77,19 @@ func (d DriverCaps) CanShell() bool {
 }
 
 const (
-	ABILITY_CAN_CLIPBOARD = 0b000001
-	ABILITY_CAN_UHID      = 0b000010
-	ABILITY_CAN_INPUT     = 0b000100
-	ABILITY_CAN_AUDIO     = 0b001000
-	ABILITY_CAN_VIDEO     = 0b010000
-	ABILITY_CAN_SHELL     = 0b100000
-	PLATFORM_OTHER        = 0b0000
-	PLATFORM_ANDROID      = 0b0001
-	PLATFORM_LINUX        = 0b0010
-	PLATFORM_WINDOWS      = 0b0100
-	PLATFORM_MACOS        = 0b1000
+	ABILITY_CAN_VIDEO     = 0b0000001
+	ABILITY_CAN_AUDIO     = 0b0000010
+	ABILITY_CAN_INPUT     = 0b0000100
+	ABILITY_CAN_GAMEPAD   = 0b0001000
+	ABILITY_CAN_CLIPBOARD = 0b0010000
+	ABILITY_CAN_UHID      = 0b0100000
+	ABILITY_CAN_SHELL     = 0b1000000
+
+	PLATFORM_OTHER   = 0b0000
+	PLATFORM_ANDROID = 0b0001
+	PLATFORM_LINUX   = 0b0010
+	PLATFORM_WINDOWS = 0b0100
+	PLATFORM_MACOS   = 0b1000
 
 	PROTOCOL_SCRCPY     = 0b11
 	PROTOCOL_SUNSHINE   = 0b10

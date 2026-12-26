@@ -1,3 +1,4 @@
+// pro2_hid_linux.go
 package rockchiphdmirx
 
 import (
@@ -50,6 +51,9 @@ type pro2Controller struct {
 	swapABXY bool // true = Nintendo physical layout (Xbox A->B, B->A, X->Y, Y->X)
 	invertY  bool
 
+	waker    *bleWaker
+	lastHome bool
+
 	stateMu sync.RWMutex
 	state   pro2InputState
 
@@ -61,10 +65,12 @@ type pro2Controller struct {
 
 func startPro2Controller(parent context.Context, localBTAddr [6]byte, bondPath string, swapABXY, invertY bool, onConsoleMAC func([6]byte)) (*pro2Controller, error) {
 	proto := newPro2Protocol(localBTAddr, bondPath, onConsoleMAC)
+	waker := newBLEWaker("hci0")
 	gadget, err := startPro2Gadget(parent, pro2Serial, proto)
 	if err != nil {
 		return nil, err
 	}
+	gadget.SetOnActivity(waker.CancelWake)
 	ctx, cancel := context.WithCancel(parent)
 	c := &pro2Controller{
 		gadget:   gadget,
@@ -73,6 +79,7 @@ func startPro2Controller(parent context.Context, localBTAddr [6]byte, bondPath s
 		invertY:  invertY,
 		ctx:      ctx,
 		cancel:   cancel,
+		waker:    waker,
 	}
 
 	c.wg.Add(3)
@@ -108,16 +115,45 @@ func (c *pro2Controller) ResetInput() {
 
 func (c *pro2Controller) Close() {
 	c.once.Do(func() {
-		c.ResetInput()
 		c.cancel()
-		c.gadget.Close()
-		c.wg.Wait()
+		if c.gadget != nil {
+			c.gadget.BeginClose()
+		}
+
+		if c.waker != nil {
+			c.waker.Close()
+		}
+
+		done := make(chan struct{})
+		go func() {
+			c.wg.Wait()
+			close(done)
+		}()
+
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+	waitWorkers:
+		for {
+			select {
+			case <-done:
+				break waitWorkers
+			case <-ticker.C:
+				if c.gadget != nil {
+					c.gadget.KickWorkers()
+				}
+			}
+		}
+
+		if c.gadget != nil {
+			c.gadget.FinishClose()
+		}
 	})
 }
 
 // bulkLoop reads commands from Interface 1 Bulk OUT (ep1) and sends replies on Bulk IN (ep2).
 func (c *pro2Controller) bulkLoop() {
 	defer c.wg.Done()
+	defer c.gadget.RegisterWorker()()
 	var rawBuf [128]byte
 	for {
 		if c.ctx.Err() != nil {
@@ -152,7 +188,6 @@ func (c *pro2Controller) bulkLoop() {
 		if len(reply) == 0 {
 			continue
 		}
-		// log.Printf("[pro2-bulk] TX (%dB): %s", len(reply), hex.EncodeToString(reply))
 
 		written, werr := c.gadget.WriteBulk(reply)
 		log.Printf("[pro2-bulk] TX (%dB, wrote=%dB): %s", len(reply), written, hex.EncodeToString(reply))
@@ -165,6 +200,7 @@ func (c *pro2Controller) bulkLoop() {
 // hidOutLoop drains rumble/output reports (0x02) on Interface 0 Interrupt OUT so host never stalls.
 func (c *pro2Controller) hidOutLoop() {
 	defer c.wg.Done()
+	defer c.gadget.RegisterWorker()()
 	var buf [64]byte
 	for {
 		if c.ctx.Err() != nil {

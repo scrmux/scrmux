@@ -1,3 +1,4 @@
+// driver_linux.go
 package rockchiphdmirx
 
 import (
@@ -50,7 +51,7 @@ type Driver struct {
 	fps          int
 
 	gamepad *pro2Controller
-	bleWake *switch2BLEWaker
+	bleWake *bleWaker
 	inNoSig atomic.Bool
 
 	ctx       context.Context
@@ -185,10 +186,10 @@ func New(config map[string]string) (*Driver, error) {
 			codec, d.meta.Width, d.meta.Height, noSig.encoder, len(noSig.bundled), noSig.nalSummary)
 	}
 
-	d.bleWake = newSwitch2BLEWaker(0, "")
+	d.bleWake = newBLEWaker("hci0")
 
 	if strings.ToLower(config["gamepad_enable"]) != "false" {
-		localMAC, err := readLocalHCIMAC("hci0")
+		localMAC, err := readLocalBTAddr("hci0")
 		if err != nil {
 			log.Printf("[pro2-usb] warning: unable to read hci0 MAC (%v), using fallback", err)
 			localMAC = [6]byte{0x94, 0x53, 0xFF, 0xED, 0xED, 0xE1}
@@ -264,6 +265,7 @@ func (d *Driver) Stop() {
 		d.killActiveCmd()
 		if d.gamepad != nil {
 			d.gamepad.Close()
+			d.gamepad = nil
 		}
 	})
 }

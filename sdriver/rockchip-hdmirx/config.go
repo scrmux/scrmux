@@ -1,3 +1,4 @@
+// config.go
 package rockchiphdmirx
 
 import (

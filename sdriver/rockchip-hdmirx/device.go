@@ -1,3 +1,4 @@
+// device.go
 package rockchiphdmirx
 
 import (
