@@ -1,5 +1,5 @@
-// v4l2_linux.go
-package rockchiphdmirx
+// internal/video/v4l2_linux.go
+package video
 
 import (
 	"bytes"
@@ -26,18 +26,18 @@ const (
 	v4l2DvBt6561120       = 0
 )
 
-type signalState int
+type SignalState int
 
 const (
-	signalUnknown signalState = iota
-	signalLost
-	signalLocked
+	SignalUnknown SignalState = iota
+	SignalLost
+	SignalLocked
 )
 
-type signalInfo struct {
-	state  signalState
-	width  int
-	height int
+type SignalInfo struct {
+	State  SignalState
+	Width  int
+	Height int
 }
 
 type v4l2EventSubscription struct {
@@ -47,15 +47,15 @@ type v4l2EventSubscription struct {
 	Reserved [5]uint32
 }
 
-type v4l2Monitor struct {
+type Monitor struct {
 	device    string
 	fd        int
 	epfd      int
 	hasEvents bool
 }
 
-func openV4L2Monitor(device string) *v4l2Monitor {
-	m := &v4l2Monitor{device: device, fd: -1, epfd: -1}
+func OpenMonitor(device string) *Monitor {
+	m := &Monitor{device: device, fd: -1, epfd: -1}
 	fd, err := syscall.Open(device, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		log.Printf("[rockchip-hdmirx] open V4L2 monitor %s failed: %v", device, err)
@@ -90,7 +90,11 @@ func openV4L2Monitor(device string) *v4l2Monitor {
 	return m
 }
 
-func (m *v4l2Monitor) Close() {
+func (m *Monitor) HasEvents() bool {
+	return m != nil && m.hasEvents
+}
+
+func (m *Monitor) Close() {
 	if m == nil {
 		return
 	}
@@ -105,16 +109,19 @@ func (m *v4l2Monitor) Close() {
 	m.hasEvents = false
 }
 
-// Probe queries live HDMI timings directly via VIDIOC_QUERY_DV_TIMINGS (no subprocess).
-func (m *v4l2Monitor) Probe() signalInfo {
-	if m == nil || m.fd < 0 {
-		return probeSignalDevice(m.device)
+// Probe 通过 VIDIOC_QUERY_DV_TIMINGS 实时探测 HDMI 时序状态。
+func (m *Monitor) Probe() SignalInfo {
+	if m == nil {
+		return SignalInfo{State: SignalUnknown}
+	}
+	if m.fd < 0 {
+		return ProbeSignalDevice(m.device)
 	}
 	return queryDVTimingsFD(m.fd)
 }
 
-// WaitEvent blocks up to timeout, returning true immediately if V4L2_EVENT_SOURCE_CHANGE fires.
-func (m *v4l2Monitor) WaitEvent(ctx context.Context, timeout time.Duration) bool {
+// WaitEvent 阻塞等待直到超时或收到 V4L2_EVENT_SOURCE_CHANGE 事件。
+func (m *Monitor) WaitEvent(ctx context.Context, timeout time.Duration) bool {
 	if m == nil || !m.hasEvents {
 		sleepCtx(ctx, timeout)
 		return false
@@ -131,7 +138,7 @@ func (m *v4l2Monitor) WaitEvent(ctx context.Context, timeout time.Duration) bool
 		if rem <= 0 {
 			return false
 		}
-		// Cap each epoll_wait slice to 150ms so ctx cancellation stays responsive.
+		// 单次 epoll_wait 上限 150ms，确保 context 取消能快速响应。
 		waitMs := int(rem.Milliseconds())
 		if waitMs > 150 {
 			waitMs = 150
@@ -156,7 +163,7 @@ func (m *v4l2Monitor) WaitEvent(ctx context.Context, timeout time.Duration) bool
 	}
 }
 
-func (m *v4l2Monitor) drainEvents() {
+func (m *Monitor) drainEvents() {
 	var raw [136]byte // sizeof(struct v4l2_event) on 64-bit Linux
 	for i := 0; i < 16; i++ {
 		if err := ioctlPtr(m.fd, vidiocDQEvent, unsafe.Pointer(&raw[0])); err != nil {
@@ -165,17 +172,17 @@ func (m *v4l2Monitor) drainEvents() {
 	}
 }
 
-func probeSignalDevice(device string) signalInfo {
+func ProbeSignalDevice(device string) SignalInfo {
 	fd, err := syscall.Open(device, syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
-		return signalInfo{state: signalUnknown}
+		return SignalInfo{State: SignalUnknown}
 	}
 	defer syscall.Close(fd)
 	return queryDVTimingsFD(fd)
 }
 
-func queryDVTimingsFD(fd int) signalInfo {
-	// struct v4l2_dv_timings is __attribute__((packed)), 132 bytes:
+func queryDVTimingsFD(fd int) SignalInfo {
+	// struct v4l2_dv_timings (__attribute__((packed)), 132 bytes):
 	//   [0:4]  type (uint32, 0 = V4L2_DV_BT_656_1120)
 	//   [4:8]  bt.width  (uint32)
 	//   [8:12] bt.height (uint32)
@@ -183,29 +190,29 @@ func queryDVTimingsFD(fd int) signalInfo {
 	if err := ioctlPtr(fd, vidiocQueryDVTimings, unsafe.Pointer(&buf[0])); err != nil {
 		switch {
 		case errors.Is(err, syscall.EBUSY):
-			return signalInfo{state: signalUnknown}
+			return SignalInfo{State: SignalUnknown}
 		case errors.Is(err, syscall.ENOLINK),
 			errors.Is(err, syscall.ENOLCK),
 			errors.Is(err, syscall.ERANGE),
 			errors.Is(err, syscall.EIO),
 			errors.Is(err, syscall.ENODATA),
 			errors.Is(err, syscall.EAGAIN):
-			return signalInfo{state: signalLost}
+			return SignalInfo{State: SignalLost}
 		default:
-			return signalInfo{state: signalUnknown}
+			return SignalInfo{State: SignalUnknown}
 		}
 	}
 
 	dvType := binary.LittleEndian.Uint32(buf[0:4])
 	if dvType != v4l2DvBt6561120 {
-		return signalInfo{state: signalUnknown}
+		return SignalInfo{State: SignalUnknown}
 	}
 	width := int(binary.LittleEndian.Uint32(buf[4:8]))
 	height := int(binary.LittleEndian.Uint32(buf[8:12]))
 	if width >= 320 && height >= 240 {
-		return signalInfo{state: signalLocked, width: width, height: height}
+		return SignalInfo{State: SignalLocked, Width: width, Height: height}
 	}
-	return signalInfo{state: signalLost}
+	return SignalInfo{State: SignalLost}
 }
 
 func ioctlPtr(fd int, req uintptr, arg unsafe.Pointer) error {
@@ -216,7 +223,7 @@ func ioctlPtr(fd int, req uintptr, arg unsafe.Pointer) error {
 	return nil
 }
 
-func findDevice(requested string) (string, error) {
+func FindDevice(requested string) (string, error) {
 	if requested != "" && requested != "auto" {
 		if _, err := os.Stat(requested); err != nil {
 			return "", fmt.Errorf("HDMI RX device %q is unavailable: %w", requested, err)
@@ -240,4 +247,15 @@ func findDevice(requested string) (string, error) {
 		}
 	}
 	return "", errors.New("no HDMI RX V4L2 device found; set driver_config.device to /dev/videoX")
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }

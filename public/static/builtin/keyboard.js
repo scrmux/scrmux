@@ -109,7 +109,6 @@ export default definePlugin({
     author: 'scrmux',
     match: {
         abilities: ['can_input'],
-        platforms: ['linux', 'windows', 'android'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
     // 最小权限原则：不创建 UI，仅申请键盘发包权限

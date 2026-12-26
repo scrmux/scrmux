@@ -31,7 +31,7 @@ export default definePlugin({
     author: 'scrmux',
     match: {
         abilities: ['can_input'],
-        platforms: ['linux', 'windows'],
+        platforms: ['linux', 'windows', 'other'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
     permissions: ['input'],

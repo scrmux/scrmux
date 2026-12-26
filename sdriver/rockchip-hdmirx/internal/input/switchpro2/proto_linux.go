@@ -1,20 +1,20 @@
-// pro2_proto_linux.go
-package rockchiphdmirx
+// internal/input/switchpro2/proto_linux.go
+package switchpro2
 
 import (
 	"crypto/aes"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"scrmux/sdriver/rockchip-hdmirx/internal/bt"
+	"scrmux/sdriver/rockchip-hdmirx/internal/usbgadget"
 	"sync"
 )
 
 const (
-	pro2Serial          = "HEJ71001121240"
 	pro2FactoryBase     = 0x13000
 	pro2FactorySize     = 0x160
 	pro2UserMotionBase  = 0x1FC000
@@ -43,13 +43,13 @@ var (
 	}
 )
 
-type pro2BondState struct {
+type bondState struct {
 	ConsoleMAC   string `json:"console_mac"`
 	SecondaryMAC string `json:"secondary_mac,omitempty"`
 	LTKHex       string `json:"ltk_hex,omitempty"`
 }
 
-type pro2Protocol struct {
+type protocol struct {
 	mu           sync.RWMutex
 	factory      [pro2FactorySize]byte
 	userMotion   [pro2UserMotionSize]byte
@@ -73,8 +73,8 @@ type pro2Protocol struct {
 	hasPairLTK   bool
 }
 
-func newPro2Protocol(localBTAddr [6]byte, bondPath string, onConsoleMAC func([6]byte)) *pro2Protocol {
-	p := &pro2Protocol{
+func newProtocol(localBTAddr [6]byte, bondPath string, onConsoleMAC func([6]byte)) *protocol {
+	p := &protocol{
 		localBTAddr:  localBTAddr,
 		bondPath:     bondPath,
 		onConsoleMAC: onConsoleMAC,
@@ -86,7 +86,7 @@ func newPro2Protocol(localBTAddr [6]byte, bondPath string, onConsoleMAC func([6]
 	return p
 }
 
-func (p *pro2Protocol) initFactoryData() {
+func (p *protocol) initFactoryData() {
 	for i := range p.factory {
 		p.factory[i] = 0xFF
 	}
@@ -129,7 +129,6 @@ func (p *pro2Protocol) initFactoryData() {
 		0xF1, 0x05, 0x71, 0xBA, 0x1F, 0x27, 0xCB, 0x3B,
 	})
 	writeFac(0x13080, blk)
-	// idealStickCal := []byte{0x00, 0x08, 0x80, 0xFF, 0xF7, 0x7F, 0x00, 0x08, 0x80}
 	writeFac(0x130A8, []byte{0xA3, 0xA7, 0x87, 0x35, 0x06, 0x5F, 0x1C, 0xC6, 0x5C})
 	writeFac(0x130C0, blk)
 	writeFac(0x130E8, []byte{0xB1, 0xA8, 0x83, 0xB6, 0x35, 0x5E, 0x27, 0x26, 0x64})
@@ -155,7 +154,7 @@ func (p *pro2Protocol) initFactoryData() {
 	}
 }
 
-func (p *pro2Protocol) ResetSession() {
+func (p *protocol) ResetSession() {
 	p.mu.Lock()
 	p.reportingEnabled = false
 	p.reportID = 0x09
@@ -164,45 +163,39 @@ func (p *pro2Protocol) ResetSession() {
 	p.mu.Unlock()
 }
 
-func (p *pro2Protocol) ReportingState() (enabled bool, reportID byte, featureMask uint32) {
+func (p *protocol) ReportingState() (enabled bool, reportID byte, featureMask uint32) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.reportingEnabled, p.reportID, p.enabledFeatures
 }
 
-// HandleEP0Vendor handles Switch 2 device-level vendor control requests on EP0.
-func (p *pro2Protocol) HandleEP0Vendor(reqType, req byte, wLength uint16) (resp []byte, statusOnly bool, handled bool) {
-	isIn := (reqType & 0x80) != 0
+// HandleEP0Vendor 处理 Switch 2 EP0 厂商握手与 MS OS 1.0 描述符查询。
+func (p *protocol) HandleEP0Vendor(pkt usbgadget.SetupPacket, outData []byte) ([]byte, bool) {
+	if !pkt.IsIn() {
+		if len(outData) > 0 {
+			log.Printf("[pro2-ep0] VENDOR OUT req=0x%02x data=%s", pkt.Req, hex.EncodeToString(outData))
+		}
+		return nil, true
+	}
 
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
-	if isIn && req == 0x03 {
-		n := int(wLength)
-		if n > len(p.identity) {
-			n = len(p.identity)
+	switch pkt.Req {
+	case 0x03:
+		return trimCopy(p.identity[:], pkt.Length), true
+	case 0x02:
+		return trimCopy(p.ctrlInfo[:], pkt.Length), true
+	case 0x01:
+		if pkt.Index == 0x0004 {
+			return pro2MSOSCompatID, true
 		}
-		out := make([]byte, n)
-		copy(out, p.identity[:n])
-		return out, false, true
 	}
-	if isIn && req == 0x02 {
-		n := int(wLength)
-		if n > len(p.ctrlInfo) {
-			n = len(p.ctrlInfo)
-		}
-		out := make([]byte, n)
-		copy(out, p.ctrlInfo[:n])
-		return out, false, true
-	}
-	if !isIn && req == 0x04 {
-		return nil, true, true
-	}
-	return nil, false, false
+	return nil, false
 }
 
-// HandleBulkCommand processes Interface 1 Vendor Bulk OUT packets and returns Bulk IN replies.
-func (p *pro2Protocol) HandleBulkCommand(req []byte) []byte {
+// HandleBulkCommand 处理 Interface 1 Vendor Bulk OUT 命令并返回 Bulk IN 响应。
+func (p *protocol) HandleBulkCommand(req []byte) []byte {
 	if len(req) < 8 {
 		log.Printf("[pro2-bulk] short packet (%dB): %s", len(req), hex.EncodeToString(req))
 		return nil
@@ -212,7 +205,7 @@ func (p *pro2Protocol) HandleBulkCommand(req []byte) []byte {
 	transport := req[2]
 	sub := req[3]
 
-	// Reject firmware update stages cleanly; emulated firmware already reports current.
+	// 拒绝固件升级阶段，避免主机尝试刷写仿真手柄。
 	if cmd == 0x0D && sub != 0x01 {
 		log.Printf("[pro2-bulk] ignoring fw-update stage 0x0D/0x%02x", sub)
 		return nil
@@ -240,7 +233,7 @@ func (p *pro2Protocol) HandleBulkCommand(req []byte) []byte {
 		}
 		return p.buildReply(cmd, transport, sub, 0x00, 0xF8, nil)
 
-	case 0x0C: // Feature select (uses 0x10, 0x78 status bytes)
+	case 0x0C: // Feature select
 		return p.handleFeatureCmd(transport, sub, req)
 
 	case 0x02: // SPI Flash read/write
@@ -275,6 +268,7 @@ func (p *pro2Protocol) HandleBulkCommand(req []byte) []byte {
 			return p.buildReply(cmd, transport, sub, 0x00, 0xF8, []byte{0x61, 0x12, 0x50, 0x10})
 		}
 		return p.buildReply(cmd, transport, sub, 0x00, 0xF8, nil)
+
 	case 0x18:
 		if sub == 0x01 {
 			return p.buildReply(cmd, transport, sub, 0x00, 0xF8,
@@ -288,13 +282,14 @@ func (p *pro2Protocol) HandleBulkCommand(req []byte) []byte {
 			return p.buildReply(cmd, transport, sub, 0x00, 0xF8, []byte{v})
 		}
 		return p.buildReply(cmd, transport, sub, 0x00, 0xF8, nil)
+
 	default:
 		log.Printf("[pro2-bulk] unhandled cmd=0x%02x sub=0x%02x raw=%s", cmd, sub, hex.EncodeToString(req))
 		return p.buildReply(cmd, transport, sub, 0x00, 0xF8, nil)
 	}
 }
 
-func (p *pro2Protocol) handleControlCmd(transport, sub byte, req []byte) []byte {
+func (p *protocol) handleControlCmd(transport, sub byte, req []byte) []byte {
 	switch sub {
 	case 0x0D, 0x03:
 		return p.buildReply(0x03, transport, sub, 0x00, 0xF8, []byte{0x01, 0x00, 0x00, 0x00})
@@ -314,7 +309,7 @@ func (p *pro2Protocol) handleControlCmd(transport, sub byte, req []byte) []byte 
 	}
 }
 
-func (p *pro2Protocol) handleFeatureCmd(transport, sub byte, req []byte) []byte {
+func (p *protocol) handleFeatureCmd(transport, sub byte, req []byte) []byte {
 	switch sub {
 	case 0x01:
 		var f byte
@@ -371,7 +366,7 @@ func (p *pro2Protocol) handleFeatureCmd(transport, sub byte, req []byte) []byte 
 	}
 }
 
-func (p *pro2Protocol) handleFlashCmd(transport, sub byte, req []byte) []byte {
+func (p *protocol) handleFlashCmd(transport, sub byte, req []byte) []byte {
 	var addr uint32
 	if len(req) >= 16 {
 		addr = binary.LittleEndian.Uint32(req[12:16])
@@ -435,7 +430,7 @@ func (p *pro2Protocol) handleFlashCmd(transport, sub byte, req []byte) []byte {
 	}
 }
 
-func (p *pro2Protocol) memRead(addr uint32, out []byte) {
+func (p *protocol) memRead(addr uint32, out []byte) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	for i := range out {
@@ -453,7 +448,7 @@ func (p *pro2Protocol) memRead(addr uint32, out []byte) {
 	}
 }
 
-func (p *pro2Protocol) handlePairingCmd(transport, sub byte, req []byte) []byte {
+func (p *protocol) handlePairingCmd(transport, sub byte, req []byte) []byte {
 	log.Printf("[pro2-pair] cmd 0x15/0x%02x len=%d raw=%s", sub, len(req), hex.EncodeToString(req))
 
 	switch sub {
@@ -472,14 +467,14 @@ func (p *pro2Protocol) handlePairingCmd(transport, sub byte, req []byte) []byte 
 				p.pairHostMAC2[5]--
 			}
 			p.hasPairMAC = true
+			mac1, mac2 := p.pairHostMAC1, p.pairHostMAC2
 			p.mu.Unlock()
 			log.Printf("[pro2-pair] captured console BT MAC1=%s MAC2=%s",
-				formatMAC(p.pairHostMAC1), formatMAC(p.pairHostMAC2))
+				bt.FormatMAC(mac1), bt.FormatMAC(mac2))
 		}
 		return p.buildReply(0x15, transport, sub, 0x00, 0xF8, p.pairingInfo[:])
 
 	case 0x04:
-		// LTK = rev16(A1) ^ rev16(B1); reply is 17 bytes: [0x01, B1(16)]
 		if len(req) >= 25 {
 			var a1r, b1r [16]byte
 			rev16(req[9:25], a1r[:])
@@ -489,8 +484,9 @@ func (p *pro2Protocol) handlePairingCmd(transport, sub byte, req []byte) []byte 
 				p.pairLTK[i] = a1r[i] ^ b1r[i]
 			}
 			p.hasPairLTK = true
+			ltk := p.pairLTK
 			p.mu.Unlock()
-			log.Printf("[pro2-pair] derived LTK=%s", hex.EncodeToString(p.pairLTK[:]))
+			log.Printf("[pro2-pair] derived LTK=%s", hex.EncodeToString(ltk[:]))
 		}
 		d := make([]byte, 17)
 		d[0] = 0x01
@@ -498,7 +494,6 @@ func (p *pro2Protocol) handlePairingCmd(transport, sub byte, req []byte) []byte 
 		return p.buildReply(0x15, transport, sub, 0x00, 0xF8, d)
 
 	case 0x02:
-		// Challenge response B2 = AES128_ECB(LTK, rev16(A2)); reply is 17 bytes: [0x01, B2(16)]
 		d := make([]byte, 17)
 		d[0] = 0x01
 		if len(req) >= 25 {
@@ -526,7 +521,7 @@ func (p *pro2Protocol) handlePairingCmd(transport, sub byte, req []byte) []byte 
 	}
 }
 
-func (p *pro2Protocol) commitBond() {
+func (p *protocol) commitBond() {
 	p.mu.RLock()
 	if !p.hasPairMAC {
 		p.mu.RUnlock()
@@ -537,18 +532,18 @@ func (p *pro2Protocol) commitBond() {
 	ltk := p.pairLTK
 	p.mu.RUnlock()
 
-	log.Printf("[pro2-pair] committed Switch 2 bond: console=%s", formatMAC(mac1))
+	log.Printf("[pro2-pair] committed Switch 2 bond: console=%s", bt.FormatMAC(mac1))
 	if p.onConsoleMAC != nil {
 		p.onConsoleMAC(mac1)
 	}
-	p.saveBondToDisk(pro2BondState{
-		ConsoleMAC:   formatMAC(mac1),
-		SecondaryMAC: formatMAC(mac2),
+	p.saveBondToDisk(bondState{
+		ConsoleMAC:   bt.FormatMAC(mac1),
+		SecondaryMAC: bt.FormatMAC(mac2),
 		LTKHex:       hex.EncodeToString(ltk[:]),
 	})
 }
 
-func (p *pro2Protocol) saveBondToDisk(st pro2BondState) {
+func (p *protocol) saveBondToDisk(st bondState) {
 	if p.bondPath == "" {
 		return
 	}
@@ -562,7 +557,7 @@ func (p *pro2Protocol) saveBondToDisk(st pro2BondState) {
 	}
 }
 
-func (p *pro2Protocol) loadBondFromDisk() {
+func (p *protocol) loadBondFromDisk() {
 	if p.bondPath == "" {
 		return
 	}
@@ -570,11 +565,11 @@ func (p *pro2Protocol) loadBondFromDisk() {
 	if err != nil {
 		return
 	}
-	var st pro2BondState
+	var st bondState
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return
 	}
-	mac1, err := parseMAC(st.ConsoleMAC)
+	mac1, err := bt.ParseMAC(st.ConsoleMAC)
 	if err != nil {
 		return
 	}
@@ -584,7 +579,7 @@ func (p *pro2Protocol) loadBondFromDisk() {
 	log.Printf("[pro2-pair] loaded saved Switch 2 bond from %s (console=%s)", p.bondPath, st.ConsoleMAC)
 }
 
-func (p *pro2Protocol) buildReply(cmd, transport, sub, st0, st1 byte, data []byte) []byte {
+func (p *protocol) buildReply(cmd, transport, sub, st0, st1 byte, data []byte) []byte {
 	reply := make([]byte, 8+len(data))
 	reply[0] = cmd
 	reply[1] = 0x01
@@ -592,18 +587,22 @@ func (p *pro2Protocol) buildReply(cmd, transport, sub, st0, st1 byte, data []byt
 	reply[3] = sub
 	reply[4] = st0
 	reply[5] = st1
-	reply[6] = 0x00
-	reply[7] = 0x00
 	copy(reply[8:], data)
 	return reply
+}
+
+func trimCopy(src []byte, maxLen uint16) []byte {
+	n := int(maxLen)
+	if n > len(src) {
+		n = len(src)
+	}
+	out := make([]byte, n)
+	copy(out, src[:n])
+	return out
 }
 
 func rev16(in, out []byte) {
 	for i := 0; i < 16; i++ {
 		out[i] = in[15-i]
 	}
-}
-
-func formatMAC(m [6]byte) string {
-	return fmt.Sprintf("%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5])
 }

@@ -51,6 +51,9 @@ export class Capability {
 
     constructor(caps) {
         this.caps = caps;
+        console.log("Platform:", this.caps.platform);
+        console.log("Abilities:", this.caps.abilities);
+        console.log("Protocol:", this.caps.protocol);
     }
 
     isAndroid() {
@@ -70,7 +73,7 @@ export class Capability {
     }
 
     isPlatformOther() {
-        return (this.caps.platform & PLATFORM_OTHER) !== 0;
+        return this.caps.platform === PLATFORM_OTHER;
     }
 
     canClipboard() {

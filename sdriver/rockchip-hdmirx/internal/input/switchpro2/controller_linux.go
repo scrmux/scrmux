@@ -1,5 +1,5 @@
-// pro2_hid_linux.go
-package rockchiphdmirx
+// internal/input/switchpro2/controller_linux.go
+package switchpro2
 
 import (
 	"context"
@@ -7,12 +7,14 @@ import (
 	"errors"
 	"log"
 	"scrmux/sdriver"
+	"scrmux/sdriver/rockchip-hdmirx/internal/bt"
+	"scrmux/sdriver/rockchip-hdmirx/internal/usbgadget"
 	"sync"
 	"syscall"
 	"time"
 )
 
-// Moonlight / Sunshine GamepadEvent.Buttons bit definitions.
+// Moonlight / Sunshine GamepadEvent.Buttons 位定义（按物理布局）。
 const (
 	gsBtnUp       uint32 = 0x0001
 	gsBtnDown     uint32 = 0x0002
@@ -25,17 +27,21 @@ const (
 	gsBtnLB       uint32 = 0x0100 // L
 	gsBtnRB       uint32 = 0x0200 // R
 	gsBtnSpecial  uint32 = 0x0400 // Guide / HOME
-	gsBtnA        uint32 = 0x1000 // Bottom
-	gsBtnB        uint32 = 0x2000 // Right
-	gsBtnX        uint32 = 0x4000 // Left
-	gsBtnY        uint32 = 0x8000 // Top
+	gsBtnA        uint32 = 0x1000 // Bottom -> Switch B
+	gsBtnB        uint32 = 0x2000 // Right  -> Switch A
+	gsBtnX        uint32 = 0x4000 // Left   -> Switch Y
+	gsBtnY        uint32 = 0x8000 // Top    -> Switch X
 	gsBtnTouchpad uint32 = 0x00100000
 	gsBtnMisc     uint32 = 0x00200000
-
-	gsBtnC uint32 = 0x00400000
+	gsBtnC        uint32 = 0x00400000
 )
 
-type pro2InputState struct {
+type Config struct {
+	HCIDevice string
+	BondPath  string
+}
+
+type inputState struct {
 	buttons uint32
 	lt      uint8
 	rt      uint8
@@ -45,17 +51,15 @@ type pro2InputState struct {
 	ry      int16
 }
 
-type pro2Controller struct {
-	gadget   *pro2Gadget
-	proto    *pro2Protocol
-	swapABXY bool // true = Nintendo physical layout (Xbox A->B, B->A, X->Y, Y->X)
-	invertY  bool
+// Controller 实现 Switch 2 Pro 手柄 USB 模拟及休眠 BLE 唤醒（满足 input.Backend）。
+type Controller struct {
+	gadget *usbgadget.Device
+	proto  *protocol
+	waker  *bt.Waker
 
-	waker    *bleWaker
+	stateMu  sync.RWMutex
+	state    inputState
 	lastHome bool
-
-	stateMu sync.RWMutex
-	state   pro2InputState
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -63,23 +67,33 @@ type pro2Controller struct {
 	once   sync.Once
 }
 
-func startPro2Controller(parent context.Context, localBTAddr [6]byte, bondPath string, swapABXY, invertY bool, onConsoleMAC func([6]byte)) (*pro2Controller, error) {
-	proto := newPro2Protocol(localBTAddr, bondPath, onConsoleMAC)
-	waker := newBLEWaker("hci0")
-	gadget, err := startPro2Gadget(parent, pro2Serial, proto)
+func Start(parent context.Context, cfg Config) (*Controller, error) {
+	localMAC, err := bt.ReadLocalAddr(cfg.HCIDevice)
 	if err != nil {
+		log.Printf("[pro2-usb] warning: unable to read %s MAC (%v), using fallback", cfg.HCIDevice, err)
+		localMAC = [6]byte{0x94, 0x53, 0xFF, 0xED, 0xED, 0xE1}
+	}
+
+	waker := bt.NewWaker(cfg.HCIDevice)
+	proto := newProtocol(localMAC, cfg.BondPath, waker.SetConsoleMAC)
+
+	gadget, err := usbgadget.Start(parent, buildGadgetSpec(pro2Serial), usbgadget.Hooks{
+		OnVendorControl: proto.HandleEP0Vendor,
+		OnReset:         proto.ResetSession,
+		OnActivity:      waker.CancelWake,
+	})
+	if err != nil {
+		waker.Close()
 		return nil, err
 	}
-	gadget.SetOnActivity(waker.CancelWake)
+
 	ctx, cancel := context.WithCancel(parent)
-	c := &pro2Controller{
-		gadget:   gadget,
-		proto:    proto,
-		swapABXY: swapABXY,
-		invertY:  invertY,
-		ctx:      ctx,
-		cancel:   cancel,
-		waker:    waker,
+	c := &Controller{
+		gadget: gadget,
+		proto:  proto,
+		waker:  waker,
+		ctx:    ctx,
+		cancel: cancel,
 	}
 
 	c.wg.Add(3)
@@ -89,12 +103,17 @@ func startPro2Controller(parent context.Context, localBTAddr [6]byte, bondPath s
 	return c, nil
 }
 
-func (c *pro2Controller) Update(e sdriver.GamepadEvent) {
+func (c *Controller) HandleEvent(event sdriver.Event) error {
+	e, ok := event.(sdriver.GamepadEvent)
+	if !ok {
+		return nil
+	}
+
 	c.stateMu.Lock()
 	if (e.ActiveGamepadMask & (1 << (e.ControllerNumber & 0x03))) == 0 {
-		c.state = pro2InputState{}
+		c.state = inputState{}
 	} else {
-		c.state = pro2InputState{
+		c.state = inputState{
 			buttons: e.Buttons,
 			lt:      e.LeftTrigger,
 			rt:      e.RightTrigger,
@@ -104,22 +123,33 @@ func (c *pro2Controller) Update(e sdriver.GamepadEvent) {
 			ry:      e.RightStickY,
 		}
 	}
+	homeNow := (c.state.buttons & gsBtnSpecial) != 0
+	homeEdge := homeNow && !c.lastHome
+	c.lastHome = homeNow
 	c.stateMu.Unlock()
+
+	if homeEdge && c.waker != nil {
+		reporting, _, _ := c.proto.ReportingState()
+		if !c.gadget.IsConfigured() || c.gadget.IsSuspended() || !reporting {
+			c.waker.TriggerWake(c.ctx)
+		}
+	}
+	return nil
 }
 
-func (c *pro2Controller) ResetInput() {
+func (c *Controller) Reset() {
 	c.stateMu.Lock()
-	c.state = pro2InputState{}
+	c.state = inputState{}
+	c.lastHome = false
 	c.stateMu.Unlock()
 }
 
-func (c *pro2Controller) Close() {
+func (c *Controller) Close() error {
 	c.once.Do(func() {
 		c.cancel()
 		if c.gadget != nil {
 			c.gadget.BeginClose()
 		}
-
 		if c.waker != nil {
 			c.waker.Close()
 		}
@@ -148,12 +178,13 @@ func (c *pro2Controller) Close() {
 			c.gadget.FinishClose()
 		}
 	})
+	return nil
 }
 
-// bulkLoop reads commands from Interface 1 Bulk OUT (ep1) and sends replies on Bulk IN (ep2).
-func (c *pro2Controller) bulkLoop() {
+func (c *Controller) bulkLoop() {
 	defer c.wg.Done()
 	defer c.gadget.RegisterWorker()()
+
 	var rawBuf [128]byte
 	for {
 		if c.ctx.Err() != nil {
@@ -164,7 +195,7 @@ func (c *pro2Controller) bulkLoop() {
 			continue
 		}
 
-		n, err := c.gadget.ReadBulk(rawBuf[:])
+		n, err := c.gadget.EPRead(epAddrBulkOut, rawBuf[:])
 		if err != nil {
 			if c.ctx.Err() != nil {
 				return
@@ -189,7 +220,7 @@ func (c *pro2Controller) bulkLoop() {
 			continue
 		}
 
-		written, werr := c.gadget.WriteBulk(reply)
+		written, werr := c.gadget.EPWriteAll(epAddrBulkIn, reply)
 		log.Printf("[pro2-bulk] TX (%dB, wrote=%dB): %s", len(reply), written, hex.EncodeToString(reply))
 		if werr != nil && c.ctx.Err() == nil {
 			log.Printf("[pro2-bulk] ep2 IN write error: %v", werr)
@@ -197,10 +228,10 @@ func (c *pro2Controller) bulkLoop() {
 	}
 }
 
-// hidOutLoop drains rumble/output reports (0x02) on Interface 0 Interrupt OUT so host never stalls.
-func (c *pro2Controller) hidOutLoop() {
+func (c *Controller) hidOutLoop() {
 	defer c.wg.Done()
 	defer c.gadget.RegisterWorker()()
+
 	var buf [64]byte
 	for {
 		if c.ctx.Err() != nil {
@@ -210,7 +241,7 @@ func (c *pro2Controller) hidOutLoop() {
 			time.Sleep(20 * time.Millisecond)
 			continue
 		}
-		n, err := c.gadget.ReadHID(buf[:])
+		n, err := c.gadget.EPRead(epAddrHIDOut, buf[:])
 		if err != nil {
 			if c.ctx.Err() != nil {
 				return
@@ -229,16 +260,15 @@ func (c *pro2Controller) hidOutLoop() {
 	}
 }
 
-// hidInLoop streams 64-byte HID input reports every 4ms once enabled by host 0x03/0x0D.
-func (c *pro2Controller) hidInLoop() {
+func (c *Controller) hidInLoop() {
 	defer c.wg.Done()
+	defer c.gadget.RegisterWorker()()
+
 	ticker := time.NewTicker(4 * time.Millisecond)
 	defer ticker.Stop()
 
 	var counter byte
 	var pkt [64]byte
-
-	var lastSticks [4]int16
 
 	for {
 		select {
@@ -248,7 +278,7 @@ func (c *pro2Controller) hidInLoop() {
 			if !c.gadget.IsConfigured() {
 				continue
 			}
-			enabled, reportID, featureMask := c.proto.ReportingState()
+			enabled, reportID, _ := c.proto.ReportingState()
 			if !enabled {
 				continue
 			}
@@ -259,19 +289,12 @@ func (c *pro2Controller) hidInLoop() {
 
 			counter++
 			if reportID == 0x05 {
-				c.packReport05(&pkt, counter, st)
+				packReport05(&pkt, counter, st)
 			} else {
-				c.packReport09(&pkt, counter, featureMask, st)
+				packReport09(&pkt, counter, st)
 			}
-			// ============
-			curSticks := [4]int16{st.lx, st.ly, st.rx, st.ry}
-			if curSticks != lastSticks {
-				lastSticks = curSticks
-				// log.Printf("[pro2-hid] TX stick pkt[0:16]=%s (lx=%d ly=%d rx=%d ry=%d)",
-				// hex.EncodeToString(pkt[:16]), st.lx, st.ly, st.rx, st.ry)
-			}
-			// ===============
-			if err := c.gadget.WriteHID(pkt[:]); err != nil &&
+
+			if _, err := c.gadget.EPWrite(epAddrHIDIn, pkt[:]); err != nil &&
 				!errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.ESHUTDOWN) {
 				time.Sleep(20 * time.Millisecond)
 			}
@@ -279,15 +302,18 @@ func (c *pro2Controller) hidInLoop() {
 	}
 }
 
-// packReport09 encodes the default 64-byte Switch 2 Pro Controller HID report (ID 0x09).
-func (c *pro2Controller) packReport09(pkt *[64]byte, counter byte, featureMask uint32, st pro2InputState) {
+// packReport09 编码默认 64 字节 Switch 2 Pro 手柄报告 (ID 0x09)。
+func packReport09(pkt *[64]byte, counter byte, st inputState) {
 	clear(pkt[:])
 	pkt[0] = 0x09
 	pkt[1] = counter
 	pkt[2] = 0x25
 
 	b := st.buttons
-	btnB, btnA, btnY, btnX := c.resolveABXY(b)
+	btnB := (b & gsBtnA) != 0
+	btnA := (b & gsBtnB) != 0
+	btnY := (b & gsBtnX) != 0
+	btnX := (b & gsBtnY) != 0
 
 	// Byte 3: right cluster (B, A, Y, X, R, ZR, +, RS)
 	var b3 byte
@@ -343,7 +369,7 @@ func (c *pro2Controller) packReport09(pkt *[64]byte, counter byte, featureMask u
 		b4 |= 0x80
 	}
 
-	// Byte 5: system & back buttons (Home, Capture, GR, GL, C)
+	// Byte 5: system & back buttons (Home, Capture, C)
 	var b5 byte
 	if (b & gsBtnSpecial) != 0 {
 		b5 |= 0x01
@@ -359,23 +385,24 @@ func (c *pro2Controller) packReport09(pkt *[64]byte, counter byte, featureMask u
 	pkt[4] = b4
 	pkt[5] = b5
 
-	packStick12(pkt[6:9], scaleAxis12(st.lx, false), scaleAxis12(st.ly, c.invertY))
-	packStick12(pkt[9:12], scaleAxis12(st.rx, false), scaleAxis12(st.ry, c.invertY))
-
+	packStick12(pkt[6:9], scaleAxis12(st.lx), scaleAxis12(st.ly))
+	packStick12(pkt[9:12], scaleAxis12(st.rx), scaleAxis12(st.ry))
 	pkt[12] = 0x30
 }
 
-// packReport05 encodes the alternate 64-byte HID report (ID 0x05) if selected by host 0x03/0x0A.
-func (c *pro2Controller) packReport05(pkt *[64]byte, counter byte, st pro2InputState) {
+// packReport05 编码备用 64 字节报告 (ID 0x05)。
+func packReport05(pkt *[64]byte, counter byte, st inputState) {
 	clear(pkt[:])
 	pkt[0] = 0x05
 	pkt[1] = counter
 	pkt[2] = 0x90
 
 	b := st.buttons
-	btnB, btnA, btnY, btnX := c.resolveABXY(b)
+	btnB := (b & gsBtnA) != 0
+	btnA := (b & gsBtnB) != 0
+	btnY := (b & gsBtnX) != 0
+	btnX := (b & gsBtnY) != 0
 
-	// Byte 4: right buttons (Y=0x01, X=0x02, B=0x04, A=0x08, R=0x40, ZR=0x80)
 	var b4 byte
 	if btnY {
 		b4 |= 0x01
@@ -396,7 +423,6 @@ func (c *pro2Controller) packReport05(pkt *[64]byte, counter byte, st pro2InputS
 		b4 |= 0x80
 	}
 
-	// Byte 5: shared buttons (-, +, RS, LS, Home, Capture)
 	var b5 byte
 	if (b & gsBtnBack) != 0 {
 		b5 |= 0x01
@@ -417,7 +443,6 @@ func (c *pro2Controller) packReport05(pkt *[64]byte, counter byte, st pro2InputS
 		b5 |= 0x20
 	}
 
-	// Byte 6: left buttons (Down=0x01, Up=0x02, Right=0x04, Left=0x08, L=0x40, ZL=0x80)
 	var b6 byte
 	if (b & gsBtnDown) != 0 {
 		b6 |= 0x01
@@ -442,26 +467,12 @@ func (c *pro2Controller) packReport05(pkt *[64]byte, counter byte, st pro2InputS
 	pkt[5] = b5
 	pkt[6] = b6
 
-	packStick12(pkt[10:13], scaleAxis12(st.lx, false), scaleAxis12(st.ly, c.invertY))
-	packStick12(pkt[13:16], scaleAxis12(st.rx, false), scaleAxis12(st.ry, c.invertY))
+	packStick12(pkt[10:13], scaleAxis12(st.lx), scaleAxis12(st.ly))
+	packStick12(pkt[13:16], scaleAxis12(st.rx), scaleAxis12(st.ry))
 }
 
-func (c *pro2Controller) resolveABXY(b uint32) (btnB, btnA, btnY, btnX bool) {
-	if c.swapABXY {
-		// Physical Nintendo layout: Xbox A(bottom)->B, B(right)->A, X(left)->Y, Y(top)->X.
-		return (b & gsBtnA) != 0, (b & gsBtnB) != 0, (b & gsBtnX) != 0, (b & gsBtnY) != 0
-	}
-	return (b & gsBtnB) != 0, (b & gsBtnA) != 0, (b & gsBtnY) != 0, (b & gsBtnX) != 0
-}
-
-func scaleAxis12(v int16, invert bool) uint16 {
+func scaleAxis12(v int16) uint16 {
 	val := int32(v)
-	if invert {
-		val = -val
-		if val > 32767 {
-			val = 32767
-		}
-	}
 	if val == 0 {
 		return 0x800
 	}
