@@ -9,12 +9,10 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/signal"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
@@ -148,9 +146,6 @@ type pro2Gadget struct {
 	configuredOnce bool
 	currentConfig  byte
 
-	mu   sync.Mutex
-	tids map[int]struct{}
-
 	ctx    context.Context
 	cancel context.CancelFunc
 	once   sync.Once
@@ -203,7 +198,6 @@ func startPro2Gadget(parent context.Context, serial string, proto *pro2Protocol)
 			0xEE: pro2MSOSStringDesc,
 		},
 		proto:  proto,
-		tids:   make(map[int]struct{}),
 		ctx:    ctx,
 		cancel: cancel,
 	}
@@ -248,14 +242,10 @@ func (g *pro2Gadget) Close() {
 	g.once.Do(func() {
 		g.cancel()
 		g.disableAllEndpoints()
-		g.interruptWaiters()
 		if g.fd >= 0 {
 			_ = syscall.Close(g.fd)
 			g.fd = -1
 		}
-		// Second nudge in case a worker re-entered ioctl right before Close.
-		time.Sleep(10 * time.Millisecond)
-		g.interruptWaiters()
 		log.Printf("[pro2-usb] raw-gadget closed")
 	})
 }
@@ -344,23 +334,7 @@ func (g *pro2Gadget) epRead(ep uint16, dst []byte) (int, error) {
 	return r, nil
 }
 
-var rawSigOnce sync.Once
-
-func ensureRawInterruptSignal() {
-	rawSigOnce.Do(func() {
-		ch := make(chan os.Signal, 1)
-		signal.Notify(ch, syscall.SIGUSR1)
-		go func() {
-			for range ch {
-			}
-		}()
-	})
-}
-
 func (g *pro2Gadget) ep0Loop() {
-	ensureRawInterruptSignal()
-	tid := g.registerTID()
-	defer g.unregisterTID(tid)
 	var ev usbRawEvent
 	for {
 		if g.ctx.Err() != nil {
@@ -692,32 +666,4 @@ func findUDC() (string, error) {
 		}
 	}
 	return "", errors.New("no USB Device Controller found in /sys/class/udc")
-}
-
-func (g *pro2Gadget) registerTID() int {
-	tid := syscall.Gettid()
-	g.mu.Lock()
-	g.tids[tid] = struct{}{}
-	g.mu.Unlock()
-	return tid
-}
-
-func (g *pro2Gadget) unregisterTID(tid int) {
-	g.mu.Lock()
-	delete(g.tids, tid)
-	g.mu.Unlock()
-}
-
-func (g *pro2Gadget) interruptWaiters() {
-	g.mu.Lock()
-	tids := make([]int, 0, len(g.tids))
-	for tid := range g.tids {
-		tids = append(tids, tid)
-	}
-	g.mu.Unlock()
-	pid := os.Getpid()
-	for _, tid := range tids {
-		// tgkill(pid, tid, SIGUSR1) wakes threads blocked in raw-gadget ioctl.
-		_, _, _ = syscall.Syscall(syscall.SYS_TGKILL, uintptr(pid), uintptr(tid), uintptr(syscall.SIGUSR1))
-	}
 }
