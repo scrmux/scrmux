@@ -40,6 +40,7 @@ const (
 	EVENT_TYPE_RESET_VIDEO                 EventType = 0x11
 	EVENT_TYPE_GS_GAMEPAD                  EventType = 0x20
 	EVENT_TYPE_TEXT                        EventType = 0x21
+	EVENT_TYPE_VIBRATION                   EventType = 0x22
 
 	EVENT_TYPE_REQ_IDR EventType = EVENT_TYPE_RESET_VIDEO
 	// -> Web Toast Message
@@ -334,4 +335,15 @@ type UpdateVideoMetaEvent struct {
 
 func (e UpdateVideoMetaEvent) Type() EventType {
 	return EVENT_TYPE_UPDATE_VIDEO_META
+}
+
+type VibrationEvent struct {
+	ControllerNumber uint8
+	StrongMagnitude  uint8
+	WeakMagnitude    uint8
+	DurationMs       uint16 // 持续时长(ms)；0 表示持续到下一次事件/停止
+}
+
+func (e VibrationEvent) Type() EventType {
+	return EVENT_TYPE_VIBRATION
 }

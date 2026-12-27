@@ -41,6 +41,7 @@ type Config struct {
 	HCIDevice string
 	BondPath  string
 	Audio     *audio.UAC1Sink
+	OnRumble  RumbleCallback
 }
 
 type inputState struct {
@@ -59,6 +60,7 @@ type Controller struct {
 	proto  *protocol
 	waker  *bt.Waker
 	audio  *audio.UAC1Sink
+	rumble *rumbleTracker
 
 	stateMu  sync.RWMutex
 	state    inputState
@@ -112,6 +114,7 @@ func Start(parent context.Context, cfg Config) (*Controller, error) {
 		audio:  cfg.Audio,
 		ctx:    ctx,
 		cancel: cancel,
+		rumble: newRumbleTracker(cfg.OnRumble),
 	}
 
 	c.wg.Add(3)
@@ -159,6 +162,7 @@ func (c *Controller) Reset() {
 	c.stateMu.Lock()
 	c.state = inputState{}
 	c.lastHome = false
+	c.rumble.Reset()
 	c.stateMu.Unlock()
 }
 
@@ -174,6 +178,9 @@ func (c *Controller) Close() error {
 		}
 		if c.waker != nil {
 			c.waker.Close()
+		}
+		if c.rumble != nil {
+			c.rumble.Close()
 		}
 
 		done := make(chan struct{})
@@ -280,9 +287,10 @@ func (c *Controller) hidOutLoop() {
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
-		if n > 0 {
-			log.Printf("[pro2-hid] RX (%dB): %s", n, hex.EncodeToString(buf[:n]))
-		}
+		c.rumble.FeedPacket(buf[:n])
+		// if n > 0 {
+		// 	log.Printf("[pro2-hid] RX (%dB): %s", n, hex.EncodeToString(buf[:n]))
+		// }
 	}
 }
 

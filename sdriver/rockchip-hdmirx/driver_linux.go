@@ -83,7 +83,7 @@ func New(rawConfig map[string]string) (*Driver, error) {
 		streamStart: now,
 		videoChan:   make(chan sdriver.AVBox, 6),
 		audioChan:   make(chan sdriver.AVBox, 16),
-		msgChan:     make(chan sdriver.Event, 10),
+		msgChan:     make(chan sdriver.Event, 32),
 		controlChan: make(chan sdriver.Event, 1),
 		input:       input.NopBackend{},
 		ctx:         ctx,
@@ -224,6 +224,7 @@ func (d *Driver) startIOBackends() {
 			HCIDevice: d.cfg.HCIDevice,
 			BondPath:  d.cfg.BondPath,
 			Audio:     uac,
+			OnRumble:  d.onRumble,
 		})
 
 	case DeviceTypePC:
@@ -374,6 +375,36 @@ func (d *Driver) trySendAudioBox(box sdriver.AVBox) {
 		}
 		select {
 		case d.audioChan <- box:
+		default:
+		}
+	}
+}
+
+func (d *Driver) onRumble(strong, weak uint8, durationMs uint16) {
+	evt := sdriver.VibrationEvent{
+		ControllerNumber: 0,
+		StrongMagnitude:  strong,
+		WeakMagnitude:    weak,
+		DurationMs:       durationMs,
+	}
+	d.sendMu.RLock()
+	defer d.sendMu.RUnlock()
+	if d.closed {
+		return
+	}
+	select {
+	case d.msgChan <- evt:
+		return
+	default:
+	}
+	// 队列满时如果是停震包，挤掉一条旧事件确保停震必达
+	if strong == 0 && weak == 0 {
+		select {
+		case <-d.msgChan:
+		default:
+		}
+		select {
+		case d.msgChan <- evt:
 		default:
 		}
 	}

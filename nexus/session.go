@@ -304,18 +304,23 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 		msg = make([]byte, 1+len(content))
 		copy(msg[1:], content)
 		msg[0] = byte(sdriver.EVENT_TYPE_RECEIVE_CLIPBOARD)
-		// if !yield(msg) {
-		// 	return
-		// }
+
 	case sdriver.EVENT_TYPE_TEXT_MSG:
 		event := event.(sdriver.TextMsgEvent)
 		content := []byte(event.Msg)
 		msg = make([]byte, 1+len(content))
 		copy(msg[1:], content)
 		msg[0] = byte(sdriver.EVENT_TYPE_TEXT_MSG)
-		// if !yield(msg) {
-		// 	return
-		// }
+
+	case sdriver.EVENT_TYPE_VIBRATION:
+		event := event.(sdriver.VibrationEvent)
+		msg = make([]byte, 1+7) // 1 (type) + 7 (fields)
+		msg[0] = byte(sdriver.EVENT_TYPE_VIBRATION)
+		msg[1] = event.ControllerNumber
+		msg[2] = event.StrongMagnitude
+		msg[3] = event.WeakMagnitude
+		binary.BigEndian.PutUint16(msg[4:6], event.DurationMs)
+
 	case sdriver.EVENT_TYPE_UPDATE_VIDEO_META:
 		event := event.(sdriver.UpdateVideoMetaEvent)
 		content := make([]byte, 8)
@@ -324,9 +329,7 @@ func (v *ViewSession) HandleMsg(event sdriver.Event) error {
 		msg = make([]byte, 1+len(content))
 		copy(msg[1:], content)
 		msg[0] = byte(sdriver.EVENT_TYPE_UPDATE_VIDEO_META)
-		// if !yield(msg) {
-		// 	return
-		// }
+
 	case sdriver.EVENT_TYPE_MCP_INPUT:
 		var mcpEvt sdriver.MCPInputEvent
 		switch ev := event.(type) {
