@@ -6,7 +6,7 @@ ARG BINARY_PATH=dist/scrmux-linux-${TARGETARCH}
 RUN apk add --no-cache \
     android-tools \
     ffmpeg \
-    libopus0 \
+    opus \
     mesa-va-gallium \
     v4l-utils \
     ca-certificates \
