@@ -1,6 +1,9 @@
 ## Prerequisites
 
-### Must run `scrmux` as root.
+### Give BLE cap
+```bash
+sudo setcap cap_net_raw,cap_net_admin+eip ./scrmux
+```
 
 ### After every restart:
 ```bash
@@ -11,6 +14,7 @@ sudo modprobe raw_gadget
 ### Add udev rules
 ```bash
 echo "KERNEL==\"raw-gadget\", MODE=\"0660\", OWNER=\"$(whoami)\"" | sudo tee /etc/udev/rules.d/99-raw-gadget.rules
+echo "raw_gadget" | sudo tee /etc/modules-load.d/raw-gadget.conf
 
 sudo udevadm control --reload-rules
 sudo udevadm trigger /dev/raw-gadget

@@ -96,6 +96,10 @@ services:
     container_name: scrmux
     network_mode: host
     restart: unless-stopped
+    user: "0:0"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
     devices:
       - /dev/dri:/dev/dri
     volumes:
@@ -232,16 +236,51 @@ services:
     container_name: scrmux
     network_mode: host
     restart: unless-stopped
+    user: "0:0"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
     devices:
       - /dev/dri:/dev/dri
+      # Required for RK3588 HDMI-IN and USB Audio / Control
+      - /dev/mpp_service:/dev/mpp_service
+      - /dev/dma_heap:/dev/dma_heap
+      - /dev/video0:/dev/video0
+      # Some devices might won't load it automatically.
+      # Run "sudo modprobe raw_gadget"
+      - /dev/raw-gadget:/dev/raw-gadget
+      # Optional
+      - /dev/rga:/dev/rga
     volumes:
       - /dev/bus/usb:/dev/bus/usb
+      - ./data:/data
+      - /lib/modules:/lib/modules:ro
+      # Optional：If want to use A2DP Audio
+      # - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      # - /etc/bluetooth/main.conf:/etc/bluetooth/main.conf:ro
+    # Optional：Detect host bluetoothd args
+    # pid: host
+    environment:
+      - TLS=true
+      - LISTEN=0.0.0.0:8081
+```
+
+For the minimal version:
+```yaml
+services:
+  scrmux:
+    image: dukihiroi/scrmux:latest
+    container_name: scrmux
+    network_mode: host
+    restart: unless-stopped
+    volumes:
       - ./data:/data
     environment:
       - TLS=true
       - LISTEN=0.0.0.0:8081
-
 ```
+
+See logs: `docker logs -f --tail 50 scrmux`
 
 You might also change/add these options in `data/config.yml`:
 - `listen`: A string value. The server will listen on this IP address. Default to `127.0.0.1:8081`.

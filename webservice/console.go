@@ -8,8 +8,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// /api/console/bootstrap
 func (wm *WebMaster) handleConsoleBootstrap(c *gin.Context) {
-	// 与现有 /api/auth/status 保持一致，从上下文读取 login_method
 	loginMethod, _ := c.Get("login_method")
 	if loginMethod == nil {
 		loginMethod = ""

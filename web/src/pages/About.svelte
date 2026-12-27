@@ -12,6 +12,7 @@
         type ReleaseInfo,
     } from "../lib/utils/release";
     import { buildIssueUrl } from "../lib/utils/feedback";
+    import { onMount } from "svelte";
 
     const PLUGIN_REPO_URL = "https://github.com/scrmux/scrmux-plugins";
 
@@ -19,6 +20,7 @@
     const DISCORD_INVITE_URL = "https://discord.com/invite/PCxdGzk3V";
 
     type UpdateStatus = "idle" | "available" | "up-to-date" | "latest-info";
+    type CheckStatus = "ok" | "warn" | "error" | "info";
 
     let checkingUpdate = $state(false);
     let updateStatus = $state<UpdateStatus>("idle");
@@ -30,6 +32,83 @@
         commit: app.bootstrap.commit,
         buildTime: app.bootstrap.build_time,
     });
+
+    interface SystemCheckItem {
+        id: string;
+        name: string;
+        status: CheckStatus;
+        value: string;
+        summary: string;
+        hint?: string;
+        fix_cmd?: string;
+    }
+
+    interface SystemCheckGroup {
+        id: string;
+        title: string;
+        checks: SystemCheckItem[];
+    }
+
+    interface SystemInfoResp {
+        disabled?: boolean;
+        os: string;
+        arch: string;
+        kernel?: string;
+        is_root: boolean;
+        is_docker: boolean;
+        groups: SystemCheckGroup[];
+    }
+
+    let systemInfo = $state<SystemInfoResp | null>(null);
+    let loadingSystemInfo = $state(false);
+    let systemInfoError = $state("");
+
+    async function loadSystemInfo() {
+        if (loadingSystemInfo) return;
+        loadingSystemInfo = true;
+        systemInfoError = "";
+        try {
+            const res = await fetch("/api/system/info", {
+                credentials: "same-origin",
+            });
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+            systemInfo = (await res.json()) as SystemInfoResp;
+        } catch (err) {
+            systemInfoError =
+                err instanceof Error ? err.message : "Failed to load";
+        } finally {
+            loadingSystemInfo = false;
+        }
+    }
+
+    onMount(() => {
+        void loadSystemInfo();
+    });
+
+    function statusIcon(status: CheckStatus): string {
+        switch (status) {
+            case "ok":
+                return "check_circle";
+            case "warn":
+                return "warning";
+            case "error":
+                return "error";
+            default:
+                return "info";
+        }
+    }
+
+    async function copyText(text: string) {
+        try {
+            await navigator.clipboard.writeText(text);
+            toast.show(i18n.t("about.copied"), "success");
+        } catch {
+            toast.show(i18n.t("about.copy_failed"), "error");
+        }
+    }
+
     const issuesUrl = $derived(
         buildIssueUrl({
             version: buildInfo.version,
@@ -299,6 +378,91 @@
             <p class="muted">{i18n.t("about.no_build_info")}</p>
         {/if}
     </div>
+
+    <!-- 1.5 运行环境与硬件诊断 -->
+    {#if !systemInfo?.disabled}
+        <div class="card">
+            <div class="row">
+                <div>
+                    <div class="title-line">
+                        <h2>系统环境与硬件检测</h2>
+                        {#if systemInfo}
+                            <span class="ver-pill mono">
+                                {systemInfo.os}/{systemInfo.arch}
+                                {#if systemInfo.kernel}
+                                    · {systemInfo.kernel}
+                                {/if}
+                            </span>
+                            {#if systemInfo.is_docker}
+                                <span class="dev-pill">Docker</span>
+                            {/if}
+                        {/if}
+                    </div>
+                    <p class="row-desc">
+                        检查音视频转码、硬件编码器及 USB Gadget 运行依赖与权限状态
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    class="btn-secondary"
+                    disabled={loadingSystemInfo}
+                    onclick={loadSystemInfo}
+                >
+                    <span class={["icon", { spin: loadingSystemInfo }]}>refresh</span>
+                    <span>{loadingSystemInfo ? "检测中..." : "重新检测"}</span>
+                </button>
+            </div>
+
+            {#if systemInfoError}
+                <p class="muted">获取环境信息失败：{systemInfoError}</p>
+            {:else if systemInfo && systemInfo.groups.length > 0}
+                {#each systemInfo.groups as group, idx (group.id)}
+                    {#if idx > 0}
+                        <div class="divider"></div>
+                    {/if}
+                    <div class="section-label">{group.title}</div>
+                    <div class="diag-list">
+                        {#each group.checks as item (item.id)}
+                            <div class="diag-item">
+                                <div class="diag-main">
+                                    <span class={["icon", "diag-icon", `st-${item.status}`]}>
+                                        {statusIcon(item.status)}
+                                    </span>
+                                    <div class="diag-body">
+                                        <div class="diag-head">
+                                            <span class="diag-name">{item.name}</span>
+                                            <span class={["status-pill", "mono", `st-${item.status}`]}>
+                                                {item.value}
+                                            </span>
+                                        </div>
+                                        <p class="diag-summary">{item.summary}</p>
+                                        {#if item.hint}
+                                            <p class="diag-hint">{item.hint}</p>
+                                        {/if}
+                                        {#if item.fix_cmd}
+                                            <div class="fix-cmd-row">
+                                                <code class="mono">{item.fix_cmd}</code>
+                                                <button
+                                                    type="button"
+                                                    class="icon-btn"
+                                                    title="复制命令"
+                                                    onclick={() => copyText(item.fix_cmd!)}
+                                                >
+                                                    <span class="icon tiny">content_copy</span>
+                                                </button>
+                                            </div>
+                                        {/if}
+                                    </div>
+                                </div>
+                            </div>
+                        {/each}
+                    </div>
+                {/each}
+            {:else if loadingSystemInfo}
+                <p class="muted">正在检测运行环境...</p>
+            {/if}
+        </div>
+    {/if}
 
     <!-- 2. 社区与仓库 -->
     <div class="card">
@@ -703,5 +867,114 @@
         .spin {
             animation: none;
         }
+    }
+
+    .diag-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .diag-item {
+        padding: 12px 14px;
+        border: 1px solid var(--border-subtle, #e5e7eb);
+        border-radius: 10px;
+        background: var(--bg-subtle, #fafafa);
+    }
+
+    .diag-main {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .diag-icon {
+        font-size: 18px;
+        margin-top: 2px;
+        flex-shrink: 0;
+    }
+
+    .diag-body {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .diag-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .diag-name {
+        font-weight: 600;
+        font-size: 14px;
+    }
+
+    .diag-summary {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        color: var(--text-muted, #6b7280);
+    }
+
+    .diag-hint {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        color: #b45309;
+    }
+
+    .status-pill {
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .st-ok.diag-icon { color: #16a34a; }
+    .st-ok.status-pill { background: #dcfce7; color: #15803d; }
+
+    .st-warn.diag-icon { color: #d97706; }
+    .st-warn.status-pill { background: #fef3c7; color: #b45309; }
+
+    .st-error.diag-icon { color: #dc2626; }
+    .st-error.status-pill { background: #fee2e2; color: #b91c1c; }
+
+    .st-info.diag-icon { color: #2563eb; }
+    .st-info.status-pill { background: #eff6ff; color: #1d4ed8; }
+
+    .fix-cmd-row {
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: var(--bg-code, #f3f4f6);
+        border: 1px solid var(--border-subtle, #e5e7eb);
+    }
+
+    .fix-cmd-row code {
+        font-size: 12px;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+
+    .icon-btn {
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        padding: 2px;
+        color: var(--text-muted, #6b7280);
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .icon-btn:hover {
+        color: var(--text-primary, #111827);
     }
 </style>

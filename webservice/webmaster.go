@@ -193,6 +193,7 @@ func (wm *WebMaster) registerAuthedRoutes(r *gin.Engine) {
 func (wm *WebMaster) registerAPIRoutes(api *gin.RouterGroup) {
 	// 会话与引导信息（Demo 模式可用）
 	api.GET("/console/bootstrap", wm.handleConsoleBootstrap)
+	api.GET("/system/info", wm.handleSystemInfo)
 	api.POST("/logout", wm.handleLogout)
 	api.Any("/mcp", MasterAdvancedMiddleware(wm.Nexus), gin.WrapH(wm.MCPManager.HttpHandler))
 

@@ -204,14 +204,47 @@ services:
     container_name: scrmux
     network_mode: host
     restart: unless-stopped
+    user: "0:0"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
     devices:
       - /dev/dri:/dev/dri
+      - /dev/mpp_service:/dev/mpp_service
+      - /dev/dma_heap:/dev/dma_heap
+      - /dev/video0:/dev/video0
+      - /dev/raw-gadget:/dev/raw-gadget
+      # 如管线用到了 RGA 硬件缩放且宿主机存在该节点，可取消注释：
+      # - /dev/rga:/dev/rga
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      - ./data:/data
+      # 供 /api/system/info 校验 raw_gadget.ko 的 SHA-256 与补丁符号
+      - /lib/modules:/lib/modules:ro
+      # 可选：若使用蓝牙 A2DP 音频（需要访问宿主机 BlueZ D-Bus 并检测配置），取消下面两行注释
+      # - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      # - /etc/bluetooth/main.conf:/etc/bluetooth/main.conf:ro
+    # 可选：若希望 About 页面在容器内也能通过 ps 检测到宿主机 bluetoothd 启动参数，取消注释
+    # pid: host
+    environment:
+      - TLS=true
+      - LISTEN=0.0.0.0:8081
+
+```
+
+最小配置：
+```yaml
+services:
+  scrmux:
+    image: dukihiroi/scrmux:latest
+    container_name: scrmux
+    network_mode: host
+    restart: unless-stopped
     volumes:
       - ./data:/data
     environment:
       - TLS=true
       - LISTEN=0.0.0.0:8081
-
 ```
 
 你也可以在 `data/config.yml` 中修改或添加以下选项：
