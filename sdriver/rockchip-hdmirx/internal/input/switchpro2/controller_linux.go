@@ -414,6 +414,7 @@ func packReport09(pkt *[64]byte, counter byte, st inputState) {
 	packStick12(pkt[6:9], scaleAxis12(st.lx), scaleAxis12(st.ly))
 	packStick12(pkt[9:12], scaleAxis12(st.rx), scaleAxis12(st.ry))
 	pkt[12] = 0x30
+	pkt[14] = 0x05
 }
 
 // packReport05 编码备用 64 字节报告 (ID 0x05)。

@@ -101,7 +101,7 @@ func buildGadgetSpec(serial string, uac1 *audio.UAC1Sink) usbgadget.Spec {
 
 	devDesc := append([]byte(nil), pro2DeviceDescriptor...)
 	devDesc[4], devDesc[5], devDesc[6] = 0xEF, 0x02, 0x01 // IAD 复合类
-	devDesc[12], devDesc[13] = 0x00, 0x02                 // bcdDevice = 0x0200
+	devDesc[12], devDesc[13] = 0x01, 0x02                 // bcdDevice = 0x0200
 
 	return usbgadget.Spec{
 		Name:  "pro2-usb",
