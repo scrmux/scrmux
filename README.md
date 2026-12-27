@@ -83,7 +83,7 @@ Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf
 | **GameStream (`Sunshine` / `Wolf`)** | Low-latency H.264 / H.265 + Audio | Mouse, Keyboard, Touch, Gamepad | AV1 requires host and browser support |
 | **VNC** | H.264 / H.265 Video | Mouse, Keyboard | - |
 | **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265 (GPU accelerated on Xorg/Sway) | Mouse, Keyboard, Touch (`uinput` / `seatd`) | Need to be maintained |
-| **RK3588 (`rk3588-hdmirx`)** | HDMI-in via RKMPP hardware encoding | View-only | Tested on OrangePi 5 Plus Armbian vendor kernel |
+| **RK3588 (`rk3588-hdmirx`)** | Low-latency H.264 / H.265 | OTG PRO 2 Controller, Keyboard, Mouse, USB Audio | Tested on OrangePi 5 Plus Armbian vendor kernel. See [demo](https://youtu.be/kn8kN61Rjzk) |
 
 
 <details>
@@ -139,7 +139,7 @@ For all targets: `ffmpeg` if you want to use `mcp`
 | **GameStream (`Sunshine` / `Wolf`), VNC** | ffmpeg |
 | **Android (`scrcpy`)** | `adb` (`android-tools`) in your `PATH`. *(If missing, scrmux will attempt to download it automatically.)* Devices without an Opus encoder also need `ffmpeg` with AAC decoding and `libopus` encoding in `PATH`; otherwise audio is disabled. The AAC fallback supports 48 kHz stereo AAC-LC. |
 | **Linux Virtual Desktop** | `xvfb`, `ffmpeg`, `xfce4`, `sway`, `wf-recorder`, and `seatd` (plus `uinput` permissions for mouse/keyboard injection). |
-| **RK3588 HDMI-in** | Armbian/vendor kernel with `rk3588-hdmirx` enabled, FFmpeg with RKMPP support (e.g., `/usr/lib/jellyfin-ffmpeg/ffmpeg`), `v4l-utils`, and `sudo chmod 666 /dev/mpp_service`. |
+| **RK3588 HDMI-in** | Armbian/vendor kernel with `rk3588-hdmirx` enabled. See [sdriver/rockchip-hdmirx](https://github.com/scrmux/scrmux/tree/main/sdriver/rockchip-hdmirx) for more documents. |
 
 <details>
 <summary><b>📦 Quick Install & Run on Linux Servers (Debian / Ubuntu)</b></summary>

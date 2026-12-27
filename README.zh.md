@@ -109,7 +109,7 @@ scrmux 采用三层架构：**浏览器（查看端）** ↔ **scrmux 服务端�
 | **GameStream (`Sunshine` / `Wolf`)、VNC** | `ffmpeg` |
 | **Android (`scrcpy`)** | `PATH` 中包含 `adb`（`android-tools`）。*（如缺失，scrmux 会尝试自动下载。）* 没有 Opus 编码器的设备还需要在 `PATH` 中安装支持 AAC 解码和 `libopus` 编码的 `ffmpeg`；否则音频将被禁用。AAC 回退方案支持 48 kHz 立体声 AAC-LC。 |
 | **Linux 虚拟桌面** | `xvfb`、`ffmpeg`、`xfce4`、`sway`、`wf-recorder` 和 `seatd`（以及用于鼠标/键盘注入的 `uinput` 权限）。 |
-| **RK3588 HDMI 输入** | 启用了 `rk3588-hdmirx` 的 Armbian/厂商内核、支持 RKMPP 的 FFmpeg（例如 `/usr/lib/jellyfin-ffmpeg/ffmpeg`）、`v4l-utils`，以及执行 `sudo chmod 666 /dev/mpp_service`。 |
+| **RK3588 (`rk3588-hdmirx`)** | 超低延迟 H.264 / H.265 | OTG模拟的PRO2手柄(支持远程唤醒、震动), 键鼠, USB音频 | 在Armbian 6.1原厂内核上测试. [demo](https://www.bilibili.com/video/BV1pe2EzREAT) |
 
 <details>
 <summary><b>📦 Linux 服务器快速安装与运行（Debian / Ubuntu）</b></summary>
