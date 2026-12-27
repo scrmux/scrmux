@@ -399,7 +399,9 @@
                         {/if}
                     </div>
                     <p class="row-desc">
-                    This section checks the status and permissions of audio/video transcoding, hardware encoders, and USB Gadget dependencies.
+                        This section checks the status and permissions of
+                        audio/video transcoding, hardware encoders, and USB
+                        Gadget dependencies.
                     </p>
                 </div>
                 <button
@@ -408,13 +410,19 @@
                     disabled={loadingSystemInfo}
                     onclick={loadSystemInfo}
                 >
-                    <span class={["icon", { spin: loadingSystemInfo }]}>refresh</span>
-                    <span>{loadingSystemInfo ? "Detecting..." : "Refresh"}</span>
+                    <span class={["icon", { spin: loadingSystemInfo }]}>
+                        refresh
+                    </span>
+                    <span>
+                        {loadingSystemInfo ? "Detecting..." : "Refresh"}
+                    </span>
                 </button>
             </div>
 
             {#if systemInfoError}
-                <p class="muted">Failed to get system info: {systemInfoError}</p>
+                <p class="muted">
+                    Failed to get system info: {systemInfoError}
+                </p>
             {:else if systemInfo && systemInfo.groups.length > 0}
                 {#each systemInfo.groups as group, idx (group.id)}
                     {#if idx > 0}
@@ -425,30 +433,51 @@
                         {#each group.checks as item (item.id)}
                             <div class="diag-item">
                                 <div class="diag-main">
-                                    <span class={["icon", "diag-icon", `st-${item.status}`]}>
+                                    <span
+                                        class={[
+                                            "icon",
+                                            "diag-icon",
+                                            `st-${item.status}`,
+                                        ]}
+                                    >
                                         {statusIcon(item.status)}
                                     </span>
                                     <div class="diag-body">
                                         <div class="diag-head">
-                                            <span class="diag-name">{item.name}</span>
-                                            <span class={["status-pill", "mono", `st-${item.status}`]}>
+                                            <span class="diag-name">
+                                                {item.name}
+                                            </span>
+                                            <span
+                                                class={[
+                                                    "status-pill",
+                                                    "mono",
+                                                    `st-${item.status}`,
+                                                ]}
+                                            >
                                                 {item.value}
                                             </span>
                                         </div>
-                                        <p class="diag-summary">{item.summary}</p>
+                                        <p class="diag-summary">
+                                            {item.summary}
+                                        </p>
                                         {#if item.hint}
                                             <p class="diag-hint">{item.hint}</p>
                                         {/if}
                                         {#if item.fix_cmd}
                                             <div class="fix-cmd-row">
-                                                <code class="mono">{item.fix_cmd}</code>
+                                                <code class="mono">
+                                                    {item.fix_cmd}
+                                                </code>
                                                 <button
                                                     type="button"
                                                     class="icon-btn"
-                                                    title="复制命令"
-                                                    onclick={() => copyText(item.fix_cmd!)}
+                                                    title="Copy"
+                                                    onclick={() =>
+                                                        copyText(item.fix_cmd!)}
                                                 >
-                                                    <span class="icon tiny">content_copy</span>
+                                                    <span class="icon tiny">
+                                                        content_copy
+                                                    </span>
                                                 </button>
                                             </div>
                                         {/if}
@@ -592,7 +621,7 @@
         gap: 8px;
         flex-wrap: wrap;
     }
-    
+
     .brand-mark {
         width: 46px;
         height: 46px;
@@ -869,17 +898,23 @@
         }
     }
 
+    /* 让长描述的卡片头部（如系统环境检测）在宽屏下也能把右侧按钮留在同一行 */
+    .row > :first-child {
+        flex: 1;
+        min-width: 240px;
+    }
+
     .diag-list {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 8px;
     }
 
     .diag-item {
         padding: 12px 14px;
-        border: 1px solid var(--border-subtle, #e5e7eb);
-        border-radius: 10px;
-        background: var(--bg-subtle, #fafafa);
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        background: var(--bg-canvas);
     }
 
     .diag-main {
@@ -890,7 +925,7 @@
 
     .diag-icon {
         font-size: 18px;
-        margin-top: 2px;
+        margin-top: 1px;
         flex-shrink: 0;
     }
 
@@ -903,29 +938,34 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: 10px;
         flex-wrap: wrap;
     }
 
     .diag-name {
         font-weight: 600;
-        font-size: 14px;
+        font-size: 13px;
+        color: var(--text-primary);
     }
 
     .diag-summary {
         margin: 4px 0 0;
-        font-size: 12.5px;
-        color: var(--text-muted, #6b7280);
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--text-secondary);
     }
 
     .diag-hint {
         margin: 4px 0 0;
-        font-size: 12.5px;
-        color: #b45309;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--warning);
     }
 
     .status-pill {
-        font-size: 12px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.4;
         padding: 2px 8px;
         border-radius: 999px;
         max-width: 100%;
@@ -934,17 +974,40 @@
         white-space: nowrap;
     }
 
-    .st-ok.diag-icon { color: #16a34a; }
-    .st-ok.status-pill { background: #dcfce7; color: #15803d; }
+    .st-ok.diag-icon {
+        color: var(--success);
+    }
+    .st-ok.status-pill {
+        background: var(--success-soft);
+        color: var(--success);
+    }
 
-    .st-warn.diag-icon { color: #d97706; }
-    .st-warn.status-pill { background: #fef3c7; color: #b45309; }
+    .st-warn.diag-icon {
+        color: var(--warning);
+    }
+    .st-warn.status-pill {
+        background: var(--warning-soft);
+        color: var(--warning);
+    }
 
-    .st-error.diag-icon { color: #dc2626; }
-    .st-error.status-pill { background: #fee2e2; color: #b91c1c; }
+    .st-error.diag-icon {
+        color: var(--danger, #ef4444);
+    }
+    .st-error.status-pill {
+        background: var(
+            --danger-soft,
+            color-mix(in srgb, #ef4444 14%, transparent)
+        );
+        color: var(--danger, #ef4444);
+    }
 
-    .st-info.diag-icon { color: #2563eb; }
-    .st-info.status-pill { background: #eff6ff; color: #1d4ed8; }
+    .st-info.diag-icon {
+        color: var(--accent);
+    }
+    .st-info.status-pill {
+        background: var(--accent-soft);
+        color: var(--accent);
+    }
 
     .fix-cmd-row {
         margin-top: 8px;
@@ -953,13 +1016,14 @@
         justify-content: space-between;
         gap: 8px;
         padding: 6px 10px;
-        border-radius: 6px;
-        background: var(--bg-code, #f3f4f6);
-        border: 1px solid var(--border-subtle, #e5e7eb);
+        border-radius: 8px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
     }
 
     .fix-cmd-row code {
         font-size: 12px;
+        color: var(--text-primary);
         overflow-x: auto;
         white-space: nowrap;
     }
@@ -969,12 +1033,13 @@
         background: transparent;
         cursor: pointer;
         padding: 2px;
-        color: var(--text-muted, #6b7280);
+        color: var(--text-muted);
         display: inline-flex;
         align-items: center;
+        flex-shrink: 0;
     }
 
     .icon-btn:hover {
-        color: var(--text-primary, #111827);
+        color: var(--text-primary);
     }
 </style>
