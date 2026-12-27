@@ -1,5 +1,7 @@
 ## Prerequisites
 
+You can also check `About` page in the web console.
+
 ### Give BLE cap
 ```bash
 sudo setcap cap_net_raw,cap_net_admin+eip ./scrmux
