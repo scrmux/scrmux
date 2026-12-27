@@ -92,16 +92,22 @@ func buildGadgetSpec(serial string, uac1 *audio.UAC1Sink) usbgadget.Spec {
 		0x06: usbgadget.BuildUTF16StringDesc("Vendor"),
 		0xEE: pro2MSOSStringDesc,
 	}
+
 	if uac1 != nil {
 		c := uac1.Config()
 		stringsMap[0x07] = usbgadget.BuildUTF16StringDesc("Audio")
 		cfgDesc = audio.AppendUAC1ToConfig(cfgDesc, c.ACIface, c.ASIface, c.EPOutAddr, 0x07)
 	}
 
+	devDesc := append([]byte(nil), pro2DeviceDescriptor...)
+	devDesc[4], devDesc[5], devDesc[6] = 0xEF, 0x02, 0x01 // IAD 复合类
+	devDesc[12], devDesc[13] = 0x00, 0x02                 // bcdDevice = 0x0200
+
 	return usbgadget.Spec{
-		Name:       "pro2-usb",
-		Speed:      usbgadget.SpeedFull,
-		DeviceDesc: pro2DeviceDescriptor,
+		Name:  "pro2-usb",
+		Speed: usbgadget.SpeedFull,
+		// DeviceDesc: pro2DeviceDescriptor,
+		DeviceDesc: devDesc,
 		ConfigDesc: cfgDesc,
 		Strings:    stringsMap,
 		HIDDescs: map[uint16][]byte{

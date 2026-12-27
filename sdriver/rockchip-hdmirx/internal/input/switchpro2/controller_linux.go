@@ -221,7 +221,6 @@ func (c *Controller) bulkLoop() {
 			time.Sleep(20 * time.Millisecond)
 			continue
 		}
-
 		n, err := c.gadget.EPRead(epAddrBulkOut, rawBuf[:])
 		if err != nil {
 			if c.ctx.Err() != nil {
@@ -246,7 +245,7 @@ func (c *Controller) bulkLoop() {
 		if len(reply) == 0 {
 			continue
 		}
-
+		log.Printf("[pro2-bulk] TX reply: %s", hex.EncodeToString(reply))
 		written, werr := c.gadget.EPWriteAll(epAddrBulkIn, reply)
 		log.Printf("[pro2-bulk] TX (%dB, wrote=%dB): %s", len(reply), written, hex.EncodeToString(reply))
 		if werr != nil && c.ctx.Err() == nil {
