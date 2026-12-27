@@ -385,7 +385,7 @@
             <div class="row">
                 <div>
                     <div class="title-line">
-                        <h2>系统环境与硬件检测</h2>
+                        <h2>System Environment and Hardware Check</h2>
                         {#if systemInfo}
                             <span class="ver-pill mono">
                                 {systemInfo.os}/{systemInfo.arch}
@@ -399,7 +399,7 @@
                         {/if}
                     </div>
                     <p class="row-desc">
-                        检查音视频转码、硬件编码器及 USB Gadget 运行依赖与权限状态
+                    This section checks the status and permissions of audio/video transcoding, hardware encoders, and USB Gadget dependencies.
                     </p>
                 </div>
                 <button
@@ -409,12 +409,12 @@
                     onclick={loadSystemInfo}
                 >
                     <span class={["icon", { spin: loadingSystemInfo }]}>refresh</span>
-                    <span>{loadingSystemInfo ? "检测中..." : "重新检测"}</span>
+                    <span>{loadingSystemInfo ? "Detecting..." : "Refresh"}</span>
                 </button>
             </div>
 
             {#if systemInfoError}
-                <p class="muted">获取环境信息失败：{systemInfoError}</p>
+                <p class="muted">Failed to get system info: {systemInfoError}</p>
             {:else if systemInfo && systemInfo.groups.length > 0}
                 {#each systemInfo.groups as group, idx (group.id)}
                     {#if idx > 0}
