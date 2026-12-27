@@ -60,7 +60,7 @@ Scrmux 将你的实体 Android 设备、Redroid 云手机、Sunshine/Wolf 游戏
 | **GameStream (`Sunshine` / `Wolf`)** | 低延迟 H.264 / H.265 + 音频 | 鼠标、键盘、触控、手柄 | AV1 需要宿主机和浏览器同时支持 |
 | **VNC** | H.264 / H.265 视频 | 鼠标、键盘 | - |
 | **Linux (`Xvfb` / `Xorg` / `Sway`)** | H.264 / H.265（在 Xorg/Sway 下支持 GPU 加速） | 鼠标、键盘、触控（`uinput` / `seatd`） | 尚待维护 |
-| **RK3588 (`rk3588-hdmirx`)** | 通过 RKMPP 硬件编码采集 HDMI 输入 | 仅查看 | 已在 OrangePi 5 Plus Armbian 厂商内核上测试 |
+| **RK3588 (`rk3588-hdmirx`)** | 超低延迟 H.264 / H.265 | OTG模拟的PRO2手柄(支持远程唤醒、震动), 键鼠, USB音频 | 在Armbian 6.1原厂内核上测试. [demo](https://www.bilibili.com/video/BV1pe2EzREAT) |
 
 
 <details>
@@ -109,7 +109,7 @@ scrmux 采用三层架构：**浏览器（查看端）** ↔ **scrmux 服务端�
 | **GameStream (`Sunshine` / `Wolf`)、VNC** | `ffmpeg` |
 | **Android (`scrcpy`)** | `PATH` 中包含 `adb`（`android-tools`）。*（如缺失，scrmux 会尝试自动下载。）* 没有 Opus 编码器的设备还需要在 `PATH` 中安装支持 AAC 解码和 `libopus` 编码的 `ffmpeg`；否则音频将被禁用。AAC 回退方案支持 48 kHz 立体声 AAC-LC。 |
 | **Linux 虚拟桌面** | `xvfb`、`ffmpeg`、`xfce4`、`sway`、`wf-recorder` 和 `seatd`（以及用于鼠标/键盘注入的 `uinput` 权限）。 |
-| **RK3588 (`rk3588-hdmirx`)** | 超低延迟 H.264 / H.265 | OTG模拟的PRO2手柄(支持远程唤醒、震动), 键鼠, USB音频 | 在Armbian 6.1原厂内核上测试. [demo](https://www.bilibili.com/video/BV1pe2EzREAT) |
+| **RK3588 (`rk3588-hdmirx`)** | 6.1原厂内核，开启hdmi-rx、`libopus0`. 详见 [sdriver/rockchip-hdmirx](https://github.com/scrmux/scrmux/tree/main/sdriver/rockchip-hdmirx)|
 
 <details>
 <summary><b>📦 Linux 服务器快速安装与运行（Debian / Ubuntu）</b></summary>
