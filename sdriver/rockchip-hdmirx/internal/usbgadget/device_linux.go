@@ -481,8 +481,8 @@ func (d *Device) handleControl(ctrl []byte) {
 		Index:   binary.LittleEndian.Uint16(ctrl[4:6]),
 		Length:  binary.LittleEndian.Uint16(ctrl[6:8]),
 	}
-	log.Printf("[%s][ep0] rt=0x%02x req=0x%02x val=0x%04x idx=0x%04x len=%d",
-		d.spec.Name, pkt.ReqType, pkt.Req, pkt.Value, pkt.Index, pkt.Length)
+	// log.Printf("[%s][ep0] rt=0x%02x req=0x%02x val=0x%04x idx=0x%04x len=%d",
+	// d.spec.Name, pkt.ReqType, pkt.Req, pkt.Value, pkt.Index, pkt.Length)
 	switch pkt.ReqType & 0x60 {
 	case 0x00:
 		d.handleStandardReq(pkt)
@@ -740,7 +740,7 @@ func (d *Device) ep0ReadData(length int) ([]byte, error) {
 }
 
 func (d *Device) ep0Stall() {
-	log.Printf("[%s][ep0] STALL", d.spec.Name)
+	// log.Printf("[%s][ep0] STALL", d.spec.Name)
 	_, _ = rawIoctl(d.fd, usbRawIoctlEP0Stall, 0)
 }
 

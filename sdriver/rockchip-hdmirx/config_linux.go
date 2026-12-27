@@ -209,7 +209,7 @@ func defaultBondPath() string {
 	return filepath.Join(os.TempDir(), "scrmux_switch2_bond.json")
 }
 
-//go:embed rk-hdmirx-enc/rk-hdmirx-enc
+//go:embed rk-enc-native/rk-hdmirx-enc
 var nativeEncoder []byte
 
 //go:embed assets/nosignal.h264
@@ -225,7 +225,7 @@ func noSignalFrame(codec string) []byte {
 	return noSignalH264
 }
 
-func releaseNativeEncoder() (string, error) {
+func releaseNativeVideoEncoder() (string, error) {
 	if len(nativeEncoder) == 0 {
 		return "", fmt.Errorf("embedded rk-hdmirx-enc is empty")
 	}

@@ -4,6 +4,7 @@ package audio
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"log"
@@ -87,6 +88,10 @@ func startSBCToOpus(parent context.Context, ffmpegPath string, streamStart time.
 }
 
 func startPCMToOpus(parent context.Context, ffmpegPath string, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) (*opusTranscoder, error) {
+	path, err := releaseNativeOpusEncoder()
+	if err == nil {
+		return startNativePCMToOpus(parent, path, streamStart, onPacket)
+	}
 	inArgs := []string{
 		"-probesize", "32", "-analyzeduration", "0",
 		"-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:0",
@@ -94,18 +99,99 @@ func startPCMToOpus(parent context.Context, ffmpegPath string, streamStart time.
 	return startOpusTranscoder(parent, "usb-audio", ffmpegPath, inArgs, streamStart, onPacket)
 }
 
+func startNativePCMToOpus(parent context.Context, binPath string, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) (*opusTranscoder, error) {
+	ctx, cancel := context.WithCancel(parent)
+	cmd := exec.CommandContext(ctx, binPath)
+	cmd.Stderr = log.Writer()
+
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("create rk-opus-enc stdin: %w", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		cancel()
+		return nil, fmt.Errorf("create rk-opus-enc stdout: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		cancel()
+		return nil, fmt.Errorf("start rk-opus-enc: %w", err)
+	}
+
+	t := &opusTranscoder{
+		tag:    "usb-audio",
+		cmd:    cmd,
+		stdin:  stdin,
+		stdout: stdout,
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
+	go t.readFramedOpusLoop(ctx, streamStart, onPacket)
+	return t, nil
+}
+
+func (t *opusTranscoder) readFramedOpusLoop(ctx context.Context, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) {
+	defer close(t.done)
+	defer func() {
+		_ = t.stdout.Close()
+		_ = t.stdin.Close()
+		_ = t.cmd.Wait()
+	}()
+
+	var (
+		hdr      [2]byte
+		basePTS  uint64
+		frameIdx uint64
+		hasBase  bool
+	)
+	for {
+		if _, err := io.ReadFull(t.stdout, hdr[:]); err != nil {
+			if ctx.Err() == nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				log.Printf("[%s] native Opus read ended: %v", t.tag, err)
+			}
+			return
+		}
+		n := int(binary.BigEndian.Uint16(hdr[:]))
+		if n <= 0 || n > 4000 {
+			log.Printf("[%s] invalid native Opus packet size %d", t.tag, n)
+			return
+		}
+		pkt := make([]byte, n)
+		if _, err := io.ReadFull(t.stdout, pkt); err != nil {
+			if ctx.Err() == nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				log.Printf("[%s] native Opus payload read ended: %v", t.tag, err)
+			}
+			return
+		}
+		if !hasBase {
+			basePTS = uint64(time.Since(streamStart).Microseconds())
+			hasBase = true
+		}
+		pts := basePTS + frameIdx*20000
+		frameIdx++
+		if onPacket != nil {
+			onPacket(pkt, pts)
+		}
+	}
+}
+
 func startOpusTranscoder(parent context.Context, tag, ffmpegPath string, inputArgs []string, streamStart time.Time, onPacket func(pkt []byte, pts uint64)) (*opusTranscoder, error) {
 	ctx, cancel := context.WithCancel(parent)
 	args := []string{
 		"-hide_banner", "-loglevel", "error", "-nostdin",
-		"-fflags", "nobuffer",
+		"-fflags", "nobuffer", "-flags", "low_delay",
 	}
 	args = append(args, inputArgs...)
 	args = append(args,
 		"-vn", "-ac", "2", "-ar", "48000",
 		"-c:a", "libopus", "-application", "lowdelay",
 		"-frame_duration", "20", "-b:a", "128k",
-		"-flush_packets", "1", "-page_duration", "20000",
+		"-avioflags", "direct", "-max_delay", "0",
+		"-flush_packets", "1", "-page_duration", "1",
 		"-f", "ogg", "pipe:1",
 	)
 
@@ -213,10 +299,10 @@ func (t *opusTranscoder) readLoop(ctx context.Context, streamStart time.Time, on
 		}
 
 		if !hasBase {
-			basePTS = uint64(time.Since(streamStart).Milliseconds())
+			basePTS = uint64(time.Since(streamStart).Microseconds())
 			hasBase = true
 		}
-		pts := basePTS + frameIdx*20
+		pts := basePTS + frameIdx*20000
 		frameIdx++
 
 		if onPacket != nil {

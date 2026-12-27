@@ -224,7 +224,7 @@ func (p *Pipeline) emitNoSignalFrame() {
 	copy(data, p.cfg.NoSignalFrame)
 	box := sdriver.AVBox{
 		Data: data,
-		PTS:  uint64(time.Since(p.streamStart).Milliseconds()),
+		PTS:  uint64(time.Since(p.streamStart).Microseconds()),
 	}
 	p.cb.OnFrame(box, true)
 }
@@ -387,7 +387,7 @@ func (p *Pipeline) emitEncodedFrame(payload []byte, isIDR bool) {
 
 	box := sdriver.AVBox{
 		Data: payload,
-		PTS:  uint64(time.Since(p.streamStart).Milliseconds()),
+		PTS:  uint64(time.Since(p.streamStart).Microseconds()),
 	}
 	if !p.cb.OnFrame(box, isIDR) && !isIDR {
 		p.droppingUntilIDR.Store(true)

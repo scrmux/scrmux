@@ -59,11 +59,11 @@ func New(rawConfig map[string]string) (*Driver, error) {
 	}
 	cfg.Device = device
 
-	nativeEncPath, err := releaseNativeEncoder()
+	nativeVideoEncPath, err := releaseNativeVideoEncoder()
 	if err != nil {
 		return nil, err
 	}
-	log.Printf("[rockchip-hdmirx] using zero-copy DMABUF encoder: %s", nativeEncPath)
+	log.Printf("[rockchip-hdmirx] using zero-copy DMABUF encoder: %s", nativeVideoEncPath)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	now := time.Now()
@@ -104,7 +104,7 @@ func New(rawConfig map[string]string) (*Driver, error) {
 			Codec:         cfg.VideoCodec,
 			BitRateBps:    cfg.BitRateBps,
 			FPS:           cfg.FPS,
-			NativeEncPath: nativeEncPath,
+			NativeEncPath: nativeVideoEncPath,
 			NoSignalFrame: noSignalFrame(cfg.VideoCodec),
 			StreamStart:   now,
 		},

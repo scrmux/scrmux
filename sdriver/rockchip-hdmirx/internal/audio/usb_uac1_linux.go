@@ -226,11 +226,13 @@ func (s *UAC1Sink) Close() {
 }
 
 type streamStats struct {
-	isoPkts  atomic.Uint64
-	pcmBytes atomic.Uint64
-	isoErrs  atomic.Uint64
-	drops    atomic.Uint64
-	opusPkts atomic.Uint64
+	isoPkts      atomic.Uint64
+	pcmBytes     atomic.Uint64
+	isoErrs      atomic.Uint64
+	drops        atomic.Uint64
+	opusPkts     atomic.Uint64
+	lastOpusNs   atomic.Int64
+	maxOpusGapUs atomic.Int64
 }
 
 func (s *UAC1Sink) startStream(dev *usbgadget.Device) {
@@ -258,13 +260,14 @@ func (s *UAC1Sink) startStream(dev *usbgadget.Device) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				log.Printf("[usb-audio] stats: iso=%d pkts/s (%d B/s, errs=%d, drops=%d) opus=%d pkts/s",
-					stats.isoPkts.Swap(0),
-					stats.pcmBytes.Swap(0),
-					stats.isoErrs.Swap(0),
-					stats.drops.Swap(0),
-					stats.opusPkts.Swap(0),
-				)
+				// log.Printf("[usb-audio] stats: iso=%d pkts/s (%d B/s, errs=%d, drops=%d) opus=%d pkts/s maxGap=%.1fms",
+				// 	stats.isoPkts.Swap(0),
+				// 	stats.pcmBytes.Swap(0),
+				// 	stats.isoErrs.Swap(0),
+				// 	stats.drops.Swap(0),
+				// 	stats.opusPkts.Swap(0),
+				// 	float64(stats.maxOpusGapUs.Swap(0))/1000.0,
+				// )
 			}
 		}
 	}()
@@ -364,6 +367,9 @@ func (s *UAC1Sink) encodeLoop(ctx context.Context, pcmCh <-chan pcmPacket, stats
 		transcoder *opusTranscoder
 		batch      [4096]byte
 		batchLen   int
+
+		loggedPkts int
+		prevPTS    uint64
 	)
 	defer func() {
 		if transcoder != nil {
@@ -378,6 +384,23 @@ func (s *UAC1Sink) encodeLoop(ctx context.Context, pcmCh <-chan pcmPacket, stats
 		if transcoder == nil {
 			var err error
 			transcoder, err = startPCMToOpus(ctx, s.cfg.FFmpegPath, s.cfg.StreamStart, func(opusPkt []byte, pts uint64) {
+				nowNs := time.Now().UnixNano()
+				var gapUs int64
+				if prev := stats.lastOpusNs.Swap(nowNs); prev > 0 {
+					gapUs = (nowNs - prev) / 1000
+					for {
+						old := stats.maxOpusGapUs.Load()
+						if gapUs <= old || stats.maxOpusGapUs.CompareAndSwap(old, gapUs) {
+							break
+						}
+					}
+				}
+				if loggedPkts < 10 {
+					log.Printf("[usb-audio] pkt#%d len=%d pts=%d dPTS=%d gap=%.1fms",
+						loggedPkts, len(opusPkt), pts, pts-prevPTS, float64(gapUs)/1000.0)
+					loggedPkts++
+				}
+				prevPTS = pts
 				stats.opusPkts.Add(1)
 				if s.cfg.OnFrame != nil {
 					s.cfg.OnFrame(sdriver.AVBox{
@@ -399,7 +422,7 @@ func (s *UAC1Sink) encodeLoop(ctx context.Context, pcmCh <-chan pcmPacket, stats
 
 		copy(batch[batchLen:], data)
 		batchLen += len(data)
-		if batchLen < 3840 {
+		if batchLen < 768 {
 			continue // 攒满 20ms (3840B) 再写一次 pipe，避免 1000 次/秒碎包写入
 		}
 
