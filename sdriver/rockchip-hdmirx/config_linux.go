@@ -36,15 +36,16 @@ const (
 )
 
 type Config struct {
-	Device      string
-	DeviceType  DeviceType
-	VideoCodec  string
-	BitRateBps  int
-	FPS         int
-	AudioSource AudioSource
-	BTAudioName string
-	HCIDevice   string
-	BondPath    string
+	Device     string
+	DeviceType DeviceType
+	VideoCodec string
+	// FPS          int
+	IntraRefresh bool
+	BitRateBps   int
+	AudioSource  AudioSource
+	BTAudioName  string
+	HCIDevice    string
+	BondPath     string
 }
 
 func (c Config) SupportsInput() bool {
@@ -79,12 +80,12 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 			Description: "Video bit rate",
 		},
 		{
-			Name:        "frame_rate",
-			Type:        "integer",
+			Name:        "intra_refresh",
+			Type:        "bool",
 			Required:    false,
-			Default:     60,
-			Options:     []string{"30", "60", "90", "120"},
-			Description: "Target capture frame rate",
+			Default:     false,
+			Badge:       true,
+			Description: "Enable intra refresh for video encoding",
 		},
 		{
 			Name:        "audio_source",
@@ -121,9 +122,12 @@ func parseConfig(raw map[string]string) (Config, error) {
 		return Config{}, err
 	}
 
-	fps, err := parseIntRange(raw["frame_rate"], 60, 1, 120, "frame_rate")
-	if err != nil {
-		return Config{}, err
+	intraRefresh := false
+	if raw["intra_refresh"] != "" {
+		intraRefresh, err = strconv.ParseBool(raw["intra_refresh"])
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid value for intra_refresh: %v", err)
+		}
 	}
 
 	audioSource, err := parseAudioSource(raw["audio_source"])
@@ -143,15 +147,15 @@ func parseConfig(raw map[string]string) (Config, error) {
 	}
 
 	return Config{
-		Device:      device,
-		DeviceType:  devType,
-		VideoCodec:  codec,
-		BitRateBps:  bitRateMbps * 1_000_000,
-		FPS:         fps,
-		AudioSource: audioSource,
-		BTAudioName: btAudioName,
-		HCIDevice:   defaultHCIDev,
-		BondPath:    defaultBondPath(),
+		Device:       device,
+		DeviceType:   devType,
+		VideoCodec:   codec,
+		BitRateBps:   bitRateMbps * 1_000_000,
+		IntraRefresh: intraRefresh,
+		AudioSource:  audioSource,
+		BTAudioName:  btAudioName,
+		HCIDevice:    defaultHCIDev,
+		BondPath:     defaultBondPath(),
 	}, nil
 }
 

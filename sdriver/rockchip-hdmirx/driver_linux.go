@@ -72,7 +72,6 @@ func New(rawConfig map[string]string) (*Driver, error) {
 		VideoCodec: cfg.VideoCodec,
 		Width:      defaultWidth,
 		Height:     defaultHeight,
-		FPS:        uint32(cfg.FPS),
 	}
 	if cfg.SupportsAudio() {
 		meta.AudioCodec = consts.CODEC_TYPE_OPUS
@@ -103,7 +102,7 @@ func New(rawConfig map[string]string) (*Driver, error) {
 			Device:        cfg.Device,
 			Codec:         cfg.VideoCodec,
 			BitRateBps:    cfg.BitRateBps,
-			FPS:           cfg.FPS,
+			FPS:           0, // Let the encoder detect the frame rate automatically
 			NativeEncPath: nativeVideoEncPath,
 			NoSignalFrame: noSignalFrame(cfg.VideoCodec),
 			StreamStart:   now,

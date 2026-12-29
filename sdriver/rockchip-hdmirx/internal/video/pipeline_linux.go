@@ -33,6 +33,7 @@ type Config struct {
 	Codec         string
 	BitRateBps    int
 	FPS           int
+	IntraRefresh  bool
 	NativeEncPath string
 	NoSignalFrame []byte
 
@@ -238,7 +239,10 @@ func (p *Pipeline) runStreamSession(parent context.Context, mon *Monitor, stream
 		"-c", p.cfg.Codec,
 		"-b", strconv.Itoa(p.cfg.BitRateBps),
 		"-f", strconv.Itoa(p.cfg.FPS),
-		"-g", strconv.Itoa(p.cfg.FPS),
+		"-g", strconv.Itoa(p.cfg.FPS * 5),
+	}
+	if p.cfg.IntraRefresh {
+		args = append(args, "--intra-refresh")
 	}
 	cmd := exec.CommandContext(sessionCtx, p.cfg.NativeEncPath, args...)
 	// 先发 SIGTERM，让 C 编码器执行 STREAMOFF 并干净释放 CMA 内存。

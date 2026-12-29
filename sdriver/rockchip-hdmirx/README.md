@@ -64,6 +64,26 @@ sudo systemctl restart bluetooth
 
 ### Enable YUV444
 ```bash
-v4l2-ctl -d /dev/video0 --get-edid=pad=0,format=hex > ~/rk_uhd_orig.edid
-sudo v4l2-ctl -d /dev/video0 --set-edid=pad=0,type=hdmi-4k-600mhz
+sudo python3 ./assets/generate-edid.py
+
+sudo v4l2-ctl -d /dev/video0 --set-edid=pad=0,file=/etc/edid/rk3588-4k60-1440p120.edid
+
+sudo tee /etc/systemd/system/rk-hdmirx-edid.service > /dev/null <<'UNIT'
+[Unit]
+Description=Load custom 4K60/1440p120/1080p120 EDID for RK3588 HDMI-IN
+After=dev-video0.device
+Wants=dev-video0.device
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/v4l2-ctl -d /dev/video0 --set-edid=pad=0,file=/etc/edid/rk3588-4k60-1440p120.edid
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now rk-hdmirx-edid.service
 ```
+

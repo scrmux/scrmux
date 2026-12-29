@@ -142,6 +142,14 @@ static void cfg_set_opt(MppEncCfg cfg, const char *name, RK_S32 val) {
     }
 }
 
+static void cfg_set_opt_u32(MppEncCfg cfg, const char *name, RK_U32 val) {
+    MPP_RET ret = mpp_enc_cfg_set_u32(cfg, name, val);
+    if (ret != MPP_OK) {
+        fprintf(stderr, "[rk-hdmirx-enc] warning: cfg %s=%u ignored (ret=%d)\n",
+                name, (unsigned)val, ret);
+    }
+}
+
 typedef struct {
     int dmabuf_fd;
     uint32_t length;
@@ -157,6 +165,14 @@ int main(int argc, char **argv) {
     int rc_mode_vbr = 1;
     int swap_rb = 0;
     int bench_null = 0;
+    int intra_refresh = 0;
+    int refresh_mode = 0; // 0 = row (行刷新), 1 = col (列刷新)
+    int refresh_num = 4;  // 每帧刷新的宏块/CTU 行数（或列数）
+
+    enum {
+        OPT_REFRESH_NUM = 1001,
+        OPT_REFRESH_MODE = 1002,
+    };
 
     static const struct option long_opts[] = {
         {"device",  required_argument, NULL, 'd'},
@@ -167,11 +183,14 @@ int main(int argc, char **argv) {
         {"cbr",     no_argument,       NULL, 'C'},
         {"swap-rb", no_argument,       NULL, 'S'},
         {"null",    no_argument,       NULL, 'N'},
+        {"intra-refresh", no_argument,       NULL, 'R'},
+        {"refresh-num",   required_argument, NULL, OPT_REFRESH_NUM},
+        {"refresh-mode",  required_argument, NULL, OPT_REFRESH_MODE},
         {NULL, 0, NULL, 0}
     };
 
     int opt;
-    while ((opt = getopt_long(argc, argv, "d:c:b:f:g:CSN", long_opts, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "d:c:b:f:g:CSNR", long_opts, NULL)) != -1) {
         switch (opt) {
         case 'd': device = optarg; break;
         case 'c': codec_str = optarg; break;
@@ -181,15 +200,36 @@ int main(int argc, char **argv) {
         case 'C': rc_mode_vbr = 0; break;
         case 'S': swap_rb = 1; break;
         case 'N': bench_null = 1; break;
+        case 'R': intra_refresh = 1; break;
+        case OPT_REFRESH_NUM:
+            refresh_num = atoi(optarg);
+            break;
+        case OPT_REFRESH_MODE:
+            if (strcmp(optarg, "col") == 0 || strcmp(optarg, "1") == 0) {
+                refresh_mode = 1;
+            } else {
+                refresh_mode = 0;
+            }
+            break;
         default:
-            fprintf(stderr, "Usage: %s [-d /dev/video0] [-c h264|h265] [-b bps] [-f fps] [-g gop] [--cbr] [--swap-rb] [--null]\n", argv[0]);
+            fprintf(stderr,
+                    "Usage: %s [-d /dev/video0] [-c h264|h265] [-b bps] [-f fps] [-g gop] "
+                    "[--cbr] [--swap-rb] [--null] [--intra-refresh] [--refresh-num N] [--refresh-mode row|col]\n",
+                    argv[0]);
             return 2;
         }
     }
 
+    if (refresh_num < 1) refresh_num = 1;
     if (bps < 500000) bps = 500000;
-    if (fps < 1 || fps > 120) fps = 60;
-    if (gop < 1) gop = fps;
+
+    uint64_t total_px = (uint64_t)(dv.bt.width + dv.bt.hfrontporch + dv.bt.hsync + dv.bt.hbackporch) *
+                    (uint64_t)(dv.bt.height + dv.bt.vfrontporch + dv.bt.vsync + dv.bt.vbackporch);
+    int detected_fps = (total_px > 0 && dv.bt.pixelclock > 0)
+                    ? (int)((dv.bt.pixelclock + total_px / 2) / total_px)
+                    : fps;
+    if (fps < 1 || fps > 120) fps = detected_fps;
+    if (gop < 1) gop = fps * 5;
 
     MppCodingType coding = MPP_VIDEO_CodingHEVC;
     if (strcmp(codec_str, "h264") == 0 || strcmp(codec_str, "avc") == 0) {
@@ -280,12 +320,15 @@ int main(int argc, char **argv) {
     int is_full_range = (fmt.fmt.pix_mp.quantization == V4L2_QUANTIZATION_FULL_RANGE) ||
                     (is_rgb && fmt.fmt.pix_mp.quantization == V4L2_QUANTIZATION_DEFAULT);
 
-    fprintf(stderr, "[rk-hdmirx-enc] v4l2 %s: %ux%u fmt=%c%c%c%c stride=%ux%u size=%u range=%s -> %s bps=%d\n",
+    fprintf(stderr, "[rk-hdmirx-enc] v4l2 %s: %ux%u fmt=%c%c%c%c stride=%ux%u size=%u range=%s -> %s bps=%d gop=%d gdr=%s(%s:%d)\n",
             device, width, height,
             pixfmt & 0xff, (pixfmt >> 8) & 0xff, (pixfmt >> 16) & 0xff, (pixfmt >> 24) & 0xff,
             hor_stride, ver_stride, sizeimage,
             is_full_range ? "full" : "limited",
-            codec_str, bps);
+            codec_str, bps, gop,
+            intra_refresh ? "on" : "off",
+            refresh_mode ? "col" : "row",
+            refresh_num);
 
     struct v4l2_requestbuffers req;
     memset(&req, 0, sizeof(req));
@@ -399,10 +442,16 @@ int main(int argc, char **argv) {
         mpp_enc_cfg_set_s32(cfg, "rc:bps_min", (RK_S32)((int64_t)bps * 15 / 16));
     }
     cfg_set_opt(cfg, "rc:qp_init", 24);
-    cfg_set_opt(cfg, "rc:qp_min", 16);
+    cfg_set_opt(cfg, "rc:qp_min", 10);
     cfg_set_opt(cfg, "rc:qp_max", 36);
-    cfg_set_opt(cfg, "rc:qp_min_i", 16);
+    cfg_set_opt(cfg, "rc:qp_min_i", 14);
     cfg_set_opt(cfg, "rc:qp_max_i", 32);
+
+    if (intra_refresh) {
+        cfg_set_opt_u32(cfg, "rc:refresh_en", 1);
+        cfg_set_opt_u32(cfg, "rc:refresh_mode", (RK_U32)refresh_mode);
+        cfg_set_opt_u32(cfg, "rc:refresh_num", (RK_U32)refresh_num);
+    }
 
     mpp_enc_cfg_set_s32(cfg, "codec:type", (RK_S32)coding);
     if (coding == MPP_VIDEO_CodingAVC) {
