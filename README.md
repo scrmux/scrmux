@@ -251,6 +251,8 @@ services:
       - /dev/bus/usb:/dev/bus/usb
       - ./data:/data
       - /lib/modules:/lib/modules:ro
+      # Required for RK3588 Hardware Encoding
+      - /usr/lib/aarch64-linux-gnu/librockchip_mpp.so.1:/usr/lib/aarch64-linux-gnu/librockchip_mpp.so.1:ro
       # Optional：If want to use A2DP Audio
       # - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
       # - /etc/bluetooth/main.conf:/etc/bluetooth/main.conf:ro
