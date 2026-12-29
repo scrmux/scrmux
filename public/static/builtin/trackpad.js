@@ -42,7 +42,7 @@ export default definePlugin({
     iconPath: TRACKPAD_ICON_PATH,
     match: {
         abilities: ['can_input'],
-        platforms: ['linux', 'windows'],
+        // platforms: ['linux', 'windows'],
         requiredPermissionMask: 0b010, // PERMISSION_CONTROL
     },
     permissions: [

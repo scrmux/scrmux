@@ -26,13 +26,13 @@ func (d Device) GetDeviceID() string { return d.DeviceID }
 func (d Device) GetIP() string       { return d.IP }
 func (d Device) GetPort() int        { return d.Port }
 
-// GetDevices reports the local HDMI RX on an RK3588 board.
+// GetDevices reports the local HDMI RX on a Rockchip board.
 func GetDevices() ([]Device, error) {
 	hostname, err := os.Hostname()
 	if err != nil {
 		return nil, err
 	}
-	if !isRK3588() || !hasHDMIRXDevice() {
+	if !hasMPPDevice() || !hasHDMIRXDevice() {
 		return nil, nil
 	}
 
@@ -43,17 +43,9 @@ func GetDevices() ([]Device, error) {
 	}}, nil
 }
 
-func isRK3588() bool {
-	for _, path := range deviceTreeProperties {
-		property, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		if strings.Contains(strings.ToLower(string(property)), "rk3588") {
-			return true
-		}
-	}
-	return false
+func hasMPPDevice() bool {
+	_, err := os.Stat("/dev/mpp_service")
+	return err == nil
 }
 
 func hasHDMIRXDevice() bool {
@@ -63,7 +55,24 @@ func hasHDMIRXDevice() bool {
 	}
 	for _, path := range entries {
 		name, err := os.ReadFile(path)
-		if err == nil && strings.Contains(strings.ToLower(string(name)), "hdmirx") {
+		if err != nil || !strings.Contains(strings.ToLower(string(name)), "hdmirx") {
+			continue
+		}
+		devName := filepath.Base(filepath.Dir(path)) // 例如 video0
+		if _, err := os.Stat(filepath.Join("/dev", devName)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func isRK3588() bool {
+	for _, path := range deviceTreeProperties {
+		property, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if strings.Contains(strings.ToLower(string(property)), "rk3588") {
 			return true
 		}
 	}
