@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { fly } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
-  import PluginIcon from './PluginIcon.svelte';
-  import { pluginsStore } from '../stores/plugins.svelte';
-  import { i18n } from '../stores/i18n.svelte';
+  import { fly } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
+  import PluginIcon from "./PluginIcon.svelte";
+  import { pluginsStore } from "../stores/plugins.svelte";
+  import { toast } from "../stores/toast.svelte";
+  import { i18n } from "../stores/i18n.svelte";
   import type {
     PersistedExternalPlugin,
     PluginManifest,
-  } from '../types/plugin';
+  } from "../types/plugin";
 
   let {
     mode,
@@ -20,7 +21,7 @@
     onUninstall,
     onGoInstalled,
   }: {
-    mode: 'discover' | 'external' | 'builtin';
+    mode: "discover" | "external" | "builtin";
     manifest: PluginManifest;
     record?: PersistedExternalPlugin;
     index?: number;
@@ -32,42 +33,60 @@
   } = $props();
 
   const reducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const pluginId = $derived(record?.id ?? manifest.id);
   const displayName = $derived(manifest.name || pluginId);
   const versionText = $derived(
-    mode === 'discover' ? manifest.version : manifest.version || '1.0.0',
+    mode === "discover" ? manifest.version : manifest.version || "1.0.0",
   );
   const enabled = $derived(
-    mode === 'discover' ? true : !pluginsStore.disabledIds.has(pluginId),
+    mode === "discover" ? true : !pluginsStore.disabledIds.has(pluginId),
   );
   const installedRec = $derived(
-    mode === 'discover' ? pluginsStore.getInstalledRecord(pluginId) : record,
+    mode === "discover" ? pluginsStore.getInstalledRecord(pluginId) : record,
   );
   const updateTarget = $derived(
-    mode === 'builtin' ? undefined : pluginsStore.getAvailableUpdate(pluginId),
+    mode === "builtin" ? undefined : pluginsStore.getAvailableUpdate(pluginId),
   );
   const compat = $derived(
-    mode === 'builtin' ? null : pluginsStore.checkCompatibility(manifest),
+    mode === "builtin" ? null : pluginsStore.checkCompatibility(manifest),
   );
   const perms = $derived(
-    mode === 'discover' ? pluginsStore.getPermissions(manifest.permissions) : [],
+    mode === "discover"
+      ? pluginsStore.getPermissions(manifest.permissions)
+      : [],
   );
-  const hasHighRisk = $derived(perms.some((p) => p.level === 'high'));
+  const hasHighRisk = $derived(perms.some((p) => p.level === "high"));
   const dlCount = $derived(
-    mode === 'discover' ? pluginsStore.stats?.[pluginId] : undefined,
+    mode === "discover" ? pluginsStore.stats?.[pluginId] : undefined,
   );
   const platforms = $derived(
-    mode === 'discover' ? manifest.match?.platforms || [] : [],
+    mode === "discover" ? manifest.match?.platforms || [] : [],
   );
-  const hasSettings = $derived(Boolean(manifest?.settings?.length));
+  const hasSettingsSchema = $derived(Boolean(manifest?.settings?.length));
+  const hasCustomConfigurator = $derived(Boolean(manifest?.hasConfigurator));
+  const hasSettings = $derived(hasSettingsSchema || hasCustomConfigurator);
+
+  function handleConfigure() {
+    if (!record) return;
+    if (hasSettingsSchema) {
+      onConfigure?.(record);
+      return;
+    }
+    if (!enabled) {
+      toast.show("Enable this plugin first, then configure it on /screen.");
+      return;
+    }
+    toast.show("Please configure this plugin on the streaming session (/screen).");
+  }
   const description = $derived.by(() => {
     if (manifest.description) return manifest.description;
-    if (mode === 'external') return record?.url || i18n.t('store.no_description');
-    if (mode === 'builtin') return i18n.t('store.builtin_desc');
-    return i18n.t('store.no_description');
+    if (mode === "external")
+      return record?.url || i18n.t("store.no_description");
+    if (mode === "builtin") return i18n.t("store.builtin_desc");
+    return i18n.t("store.no_description");
   });
 
   // 交错入场延迟（最多叠加 10 个，避免长列表末尾等待过久）
@@ -77,13 +96,18 @@
 
 <article
   class={[
-    'plugin-card',
+    "plugin-card",
     {
-      disabled: mode !== 'discover' && !enabled,
-      'has-update': Boolean(updateTarget),
+      disabled: mode !== "discover" && !enabled,
+      "has-update": Boolean(updateTarget),
     },
   ]}
-  in:fly={{ y: 10, duration: enterDuration, delay: staggerDelay, easing: cubicOut }}
+  in:fly={{
+    y: 10,
+    duration: enterDuration,
+    delay: staggerDelay,
+    easing: cubicOut,
+  }}
 >
   <div class="card-head">
     <div class="icon-wrap">
@@ -98,7 +122,7 @@
       <div class="title-line">
         <h3 title={displayName}>{displayName}</h3>
         <span class="ver-pill">v{versionText}</span>
-        {#if mode === 'external' && record?.isDev}
+        {#if mode === "external" && record?.isDev}
           <span class="dev-pill">DEV</span>
         {/if}
         {#each platforms as p (p)}
@@ -107,18 +131,20 @@
       </div>
       <p class="subline">
         <span>{pluginId}</span>
-        {#if mode === 'discover' && manifest.author}
+        {#if mode === "discover" && manifest.author}
           <span> · by {manifest.author}</span>
         {/if}
       </p>
     </div>
 
-    {#if mode !== 'discover'}
+    {#if mode !== "discover"}
       <input
         type="checkbox"
         class="switch"
         checked={enabled}
-        title={enabled ? i18n.t('store.disable_tooltip') : i18n.t('store.enable_tooltip')}
+        title={enabled
+          ? i18n.t("store.disable_tooltip")
+          : i18n.t("store.enable_tooltip")}
         onchange={(e) =>
           pluginsStore.toggleEnabled(
             pluginId,
@@ -130,17 +156,18 @@
 
   <p class="desc">{description}</p>
 
-  {#if mode === 'discover'}
+  {#if mode === "discover"}
     <div class="badges">
-      {#if typeof dlCount === 'number'}
+      {#if typeof dlCount === "number"}
         <span class="pill dl">↓ {dlCount}</span>
       {/if}
-      <span class={['pill', { high: hasHighRisk }]}>
-        {perms.length} {i18n.t('store.permissions')}
+      <span class={["pill", { high: hasHighRisk }]}>
+        {perms.length}
+        {i18n.t("store.permissions")}
       </span>
       {#if compat?.mismatch}
         <span
-          class={['pill', compat.level]}
+          class={["pill", compat.level]}
           title={`Plugin SDK v${compat.pluginVersion} / Host v${compat.hostVersion}`}
         >
           SDK v{compat.pluginVersion}
@@ -150,9 +177,9 @@
         <span class="pill">#{tag}</span>
       {/each}
     </div>
-  {:else if mode === 'external' && compat?.mismatch}
+  {:else if mode === "external" && compat?.mismatch}
     <div class="badges">
-      <span class={['pill', compat.level]}>
+      <span class={["pill", compat.level]}>
         SDK mismatch (v{compat.pluginVersion} / Host v{compat.hostVersion})
       </span>
     </div>
@@ -165,21 +192,22 @@
         class="btn-secondary"
         onclick={() => onDetail(manifest)}
       >
-        {i18n.t('store.details_btn')}
+        {i18n.t("store.details_btn")}
       </button>
-      {#if mode !== 'discover' && hasSettings && record}
+      {#if mode !== "discover" && hasSettings && record}
         <button
           type="button"
           class="btn-secondary"
-          onclick={() => onConfigure?.(record)}
+          title={hasSettingsSchema ? undefined : "Configure on /screen"}
+          onclick={handleConfigure}
         >
-          {i18n.t('store.configure_btn')}
+          {i18n.t("store.configure_btn")}
         </button>
       {/if}
     </div>
 
     <div class="right-btns">
-      {#if mode === 'discover'}
+      {#if mode === "discover"}
         {#if installedRec}
           {#if updateTarget}
             <button
@@ -196,7 +224,7 @@
               onclick={() => onGoInstalled?.()}
             >
               <span class="icon">check</span>
-              <span>{i18n.t('store.installed_badge')}</span>
+              <span>{i18n.t("store.installed_badge")}</span>
             </button>
           {/if}
         {:else}
@@ -205,10 +233,10 @@
             class="btn-primary"
             onclick={() => onInstall?.(manifest)}
           >
-            {i18n.t('store.install_btn')}
+            {i18n.t("store.install_btn")}
           </button>
         {/if}
-      {:else if mode === 'external'}
+      {:else if mode === "external"}
         {#if updateTarget}
           <button
             type="button"
@@ -224,7 +252,7 @@
             class="btn-danger-ghost"
             onclick={() => onUninstall?.(record)}
           >
-            {i18n.t('store.uninstall_btn')}
+            {i18n.t("store.uninstall_btn")}
           </button>
         {/if}
       {/if}
@@ -385,7 +413,9 @@
     background: var(--bg-canvas);
     border: 1px solid var(--border);
     color: var(--text-secondary);
-    transition: border-color 0.2s ease, background-color 0.2s ease;
+    transition:
+      border-color 0.2s ease,
+      background-color 0.2s ease;
 
     &.dl {
       color: var(--success);
@@ -505,10 +535,12 @@
     position: relative;
     cursor: pointer;
     flex-shrink: 0;
-    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    transition:
+      background-color 0.2s ease,
+      box-shadow 0.2s ease;
 
     &::after {
-      content: '';
+      content: "";
       position: absolute;
       top: 2px;
       left: 2px;

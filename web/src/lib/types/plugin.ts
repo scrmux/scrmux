@@ -34,6 +34,8 @@ export interface PluginManifest {
     protocols?: string[];
   };
   settings?: PluginSettingField[];
+  /** 插件是否通过 ctx.ui.onConfigure() 注册了自定义配置器 */
+  hasConfigurator?: boolean;
   [key: string]: unknown;
 }
 

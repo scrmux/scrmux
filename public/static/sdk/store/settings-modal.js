@@ -52,10 +52,10 @@ export class PluginSettingsModal {
         const manifest = pluginOrManifest?.manifest || pluginOrManifest;
         return (
             (Array.isArray(manifest?.settings) && manifest.settings.length > 0) ||
+            Boolean(manifest?.hasConfigurator) ||
             (Boolean(id) && this.storageApi.hasConfigurator(id))
         );
     }
-
     /**
      * 打开指定插件的配置界面
      * @param {string} pluginId

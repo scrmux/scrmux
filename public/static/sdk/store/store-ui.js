@@ -10,6 +10,7 @@ import {
     getPermissionDisplayInfo,
 } from './store-client.js';
 import { PluginSettingsModal } from './settings-modal.js';
+import { ShowToast } from '../../screen.js';
 
 const STORE_TEMPLATE_URL = '/static/sdk/store/store.html';
 
@@ -297,7 +298,14 @@ export class PluginStoreUI {
         btn.setAttribute('aria-label', btn.title);
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
-            this.openSettingsModal(pluginId);
+            const opened = this.openSettingsModal(pluginId);
+            if (!opened) {
+                ShowToast(
+                    i18n.t(
+                        'store_configurator_unavailable'
+                    ),
+                );
+            }
         });
         return btn;
     }

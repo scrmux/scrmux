@@ -264,6 +264,7 @@ export default definePlugin({
     iconPath: WEBSR_ICON_PATH,
     permissions: [PERMISSIONS.UI, PERMISSIONS.SCREEN, PERMISSIONS.SYSTEM],
     toolbarButtons: WEBSR_TOOLBAR_BUTTONS,
+    hasConfigurator: true,
 
     setup(ctx) {
         ctx.ui.injectStyleUrl(CONFIG_MODAL_STYLE_URL);

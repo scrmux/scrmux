@@ -92,7 +92,7 @@ export default definePlugin({
     iconPath: TOOLBAR_LAYOUT_ICON_PATH,
     permissions: [PERMISSIONS.UI],
     toolbarButtons: TOOLBAR_LAYOUT_BUTTONS,
-
+    hasConfigurator: true,
     setup(ctx) {
         let styleLink = document.getElementById('scrmux-toolbar-layout-css');
         if (!styleLink) {
