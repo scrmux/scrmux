@@ -175,7 +175,7 @@ jobs:
           tags: |
             type=raw,value=latest,enable=${{ github.event_name != 'workflow_dispatch' || inputs.push_latest }}
             type=semver,pattern={{version}},enable=${{ github.event_name != 'workflow_dispatch' || inputs.version == '' }}
-            type=semver,pattern={{version}},value=${{ inputs.version }},enable=${{ github.event_name == 'workflow_dispatch' && inputs.version != '' }}
+            type=raw,value=${{ inputs.version }},enable=${{ github.event_name == 'workflow_dispatch' && inputs.version != '' }}
 
       - name: Build and push Docker image (Lite)
         uses: docker/build-push-action@v7
