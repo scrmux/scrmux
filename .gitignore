@@ -1,6 +1,8 @@
 /scrmux
 adb
 
+.venv
+
 test
 
 tailwindcss-linux-arm64

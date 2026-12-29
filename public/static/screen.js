@@ -1,7 +1,6 @@
 import { toolbarManager } from './sdk/toolbar-manager.js';
 
 const remoteCanvas = document.getElementById('canvas-2d');
-const srCanvas = document.getElementById('canvas-sr');
 const inputSurface = document.getElementById('input-surface');
 const canvasContainer = document.getElementById('screen-container');
 
@@ -16,7 +15,7 @@ export function getRemoteCanvas() {
     return remoteCanvas;
 }
 export function getSrCanvas() {
-    return srCanvas;
+    return document.getElementById('canvas-sr');
 }
 export function getCanvasContainer() {
     return canvasContainer;
@@ -25,6 +24,7 @@ export function getCanvasContainer() {
 // 同步 #input-surface 的几何盒子与当前活跃画布完全重合
 export function syncInputSurfaceBounds() {
     if (!canvasContainer || !inputSurface) return;
+    const srCanvas = getSrCanvas();
     const activeCanvas = srCanvas && !srCanvas.hidden ? srCanvas : remoteCanvas;
     if (!activeCanvas) return;
 
@@ -42,6 +42,7 @@ if (canvasContainer && typeof ResizeObserver !== 'undefined') {
     const surfaceObserver = new ResizeObserver(() => syncInputSurfaceBounds());
     surfaceObserver.observe(canvasContainer);
     if (remoteCanvas) surfaceObserver.observe(remoteCanvas);
+    const srCanvas = getSrCanvas();
     if (srCanvas) surfaceObserver.observe(srCanvas);
 }
 

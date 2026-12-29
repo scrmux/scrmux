@@ -10,7 +10,15 @@ Copyright: Copyright (c) sb2702 and WebSR contributors
 
 License: MIT License
 
-Pion WebRTC
+## ArtCNN
+
+Repository: https://github.com/Artoriuz/ArtCNN
+
+Copyright: Copyright (c) 2024 João Chrisóstomo
+
+License: MIT License
+
+## Pion WebRTC
 
 Repository: https://github.com/pion/webrtc
 

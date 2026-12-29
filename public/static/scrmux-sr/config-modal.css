@@ -1,0 +1,386 @@
+/* /static/scrmux-sr/config-modal.css */
+.scrmux-sr-dialog {
+    width: min(640px, calc(100vw - 24px));
+    max-height: min(82vh, 760px);
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    background: #14171c;
+    color: #eef1f5;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+    overflow: hidden;
+    font-family: inherit;
+}
+
+.scrmux-sr-dialog [hidden] {
+    display: none !important;
+}
+
+.scrmux-sr-dialog::backdrop {
+    background: rgba(6, 8, 12, 0.68);
+    backdrop-filter: blur(4px);
+}
+
+.scrmux-sr-form {
+    display: flex;
+    flex-direction: column;
+    max-height: min(82vh, 760px);
+}
+
+.scrmux-sr-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scrmux-sr-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.scrmux-sr-subtitle {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #9aa3b2;
+}
+
+.scrmux-sr-status {
+    padding: 10px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 12px;
+}
+
+.scrmux-sr-status[data-phase="ready"] .scrmux-sr-status-text {
+    color: #6ee7b7;
+}
+
+.scrmux-sr-status[data-phase="error"] .scrmux-sr-status-text {
+    color: #fca5a5;
+}
+
+.scrmux-sr-progress-track {
+    margin-top: 6px;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+}
+
+.scrmux-sr-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: #3b82f6;
+    transition: width 120ms ease;
+}
+
+.scrmux-sr-progress-fill.is-indeterminate {
+    width: 40% !important;
+    animation: scrmux-sr-indeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes scrmux-sr-indeterminate {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(260%); }
+}
+
+.scrmux-sr-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 20px;
+    overflow-y: auto;
+}
+
+.scrmux-sr-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.scrmux-sr-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #cbd5e1;
+}
+
+.scrmux-sr-filter {
+    width: 210px;
+    max-width: 55%;
+}
+
+.scrmux-sr-model-list {
+    display: flex;
+    flex-direction: column;
+    min-height: 160px;
+    gap: 6px;
+    max-height: 310px;
+    padding-right: 4px;
+    overflow-y: auto;
+}
+
+.scrmux-sr-model-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025);
+    cursor: pointer;
+    transition: border-color 120ms ease, background 120ms ease;
+}
+
+.scrmux-sr-model-item:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.scrmux-sr-model-item:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 1px;
+}
+
+.scrmux-sr-model-item.is-selected {
+    border-color: #3b82f6;
+    background: rgba(59, 130, 246, 0.14);
+}
+
+.scrmux-sr-model-main {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.scrmux-sr-model-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.scrmux-sr-model-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #f3f6fa;
+}
+
+.scrmux-sr-model-desc {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: #9aa3b2;
+}
+
+.scrmux-sr-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #cbd5e1;
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.scrmux-sr-badge--ok {
+    color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.18);
+}
+
+.scrmux-sr-badge--warn {
+    color: #fcd34d;
+    background: rgba(245, 158, 11, 0.18);
+}
+
+.scrmux-sr-params-slot {
+    padding: 10px 12px;
+    border: 1px dashed rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.scrmux-sr-mirror-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.scrmux-sr-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.scrmux-sr-input,
+.scrmux-sr-select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    background: #0d1014;
+    color: #eef1f5;
+    font-size: 13px;
+}
+
+.scrmux-sr-input:focus,
+.scrmux-sr-select:focus {
+    outline: none;
+    border-color: #3b82f6;
+}
+
+.scrmux-sr-hint {
+    font-size: 12px;
+    color: #9aa3b2;
+}
+
+.scrmux-sr-error {
+    font-size: 12px;
+    color: #fca5a5;
+}
+
+.scrmux-sr-empty {
+    padding: 20px 12px;
+    text-align: center;
+    font-size: 12px;
+    color: #8b94a3;
+}
+
+.scrmux-sr-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.scrmux-sr-cache-group,
+.scrmux-sr-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.scrmux-sr-btn {
+    padding: 7px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #eef1f5;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+.scrmux-sr-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.scrmux-sr-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.scrmux-sr-btn--primary {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.scrmux-sr-btn--primary:hover:not(:disabled) {
+    background: #1d4ed8;
+}
+
+.scrmux-sr-btn--danger {
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.scrmux-sr-btn--danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.2);
+}
+
+.scrmux-sr-icon-btn {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #9aa3b2;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.scrmux-sr-icon-btn:hover:not(:disabled) {
+    color: #eef1f5;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.scrmux-sr-del-cache {
+    color: #f87171;
+}
+
+.scrmux-sr-del-cache:hover:not(:disabled) {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.18);
+}
+
+
+.scrmux-sr-fsr-params {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.scrmux-sr-range {
+    width: 100%;
+    accent-color: #3b82f6;
+}
+
+.scrmux-sr-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+@media (max-width: 520px) {
+    .scrmux-sr-section-head {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .scrmux-sr-filter {
+        width: 100%;
+        max-width: none;
+    }
+
+    .scrmux-sr-footer {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .scrmux-sr-actions {
+        justify-content: flex-end;
+    }
+}
