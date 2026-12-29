@@ -51,9 +51,7 @@ export class Capability {
 
     constructor(caps) {
         this.caps = caps;
-        console.log("Platform:", this.caps.platform);
-        console.log("Abilities:", this.caps.abilities);
-        console.log("Protocol:", this.caps.protocol);
+        console.log("caps:", caps);
     }
 
     isAndroid() {

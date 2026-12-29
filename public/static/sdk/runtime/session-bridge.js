@@ -167,7 +167,7 @@ export class SessionBridge {
     setCapabilities(caps, permission) {
         this.currentCaps = caps instanceof Capability
             ? caps
-            : new Capability(caps || { platform: 0, abilities: 0, protocol: 0 });
+            : new Capability(caps);
         this.currentPermission = typeof permission === 'number' ? permission : 0;
     }
 

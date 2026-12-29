@@ -396,6 +396,7 @@ export class PluginHost {
         if (this.readyPromise) {
             await this.readyPromise;
         }
+        console.log('Syncing with capabilities', caps, permission);
         this.sessionBridge.setCapabilities(caps, permission);
 
         const tasks = [];

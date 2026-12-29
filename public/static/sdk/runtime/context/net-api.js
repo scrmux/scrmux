@@ -27,7 +27,7 @@ export const defaultNetAdapter = Object.freeze({
     sendPacket: (buf, ordered = true) => SendPacket(buf, ordered),
     getProtocol: () => GetCurrentProtocol(),
     getSessionId: () => GetSessionID(),
-    getCapabilities: () => {return new Capability(RemoteCapabilities())},
+    getCapabilities: () => RemoteCapabilities(),
     getControlWebSocket: () => GetControlWebSocket(),
     getPeerConnection: () => GetPeerConnection(),
 });

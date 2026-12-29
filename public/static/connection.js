@@ -20,8 +20,6 @@ let currentProtocol = sessionConfig.protocol_transport;
 let currentDeviceUUID = sessionConfig.device_uuid;
 let wsConnection;
 
-let remoteRTT;
-
 let currentVideoResolution;
 let remoteCapabilities;
 let currentSessionID;

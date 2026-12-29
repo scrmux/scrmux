@@ -52,8 +52,10 @@ export default definePlugin({
             return Math.abs(fallbackId) % 10;
         }
 
+        const caps = ctx.net.getCapabilities();
+        const isWindows = caps?.isWindows();
         function sendTouchEvent(action, ptrId, x, y, pressure = 65535, buttons = 1) {
-            if (!ctx.net.getCapabilities()?.isWindows()) {
+            if (!isWindows) {
                 ctx.net.sendTouch(action, ptrId, x, y, pressure, buttons);
                 return;
             }

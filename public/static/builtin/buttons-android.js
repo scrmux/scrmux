@@ -102,9 +102,9 @@ export default definePlugin({
             ctx.net.sendRotate();
             manualRotated = true;
         }
-
+        
+        const caps = ctx.net.getCapabilities();
         function checkOrientation() {
-            const caps = ctx.net.getCapabilities();
             if (manualRotated || !caps?.canInput() || !caps?.isAndroid()) return;
 
             // 冷却期内跳过检测，防止新分辨率尚未生效时重复发送旋转指令

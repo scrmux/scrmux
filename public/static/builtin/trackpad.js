@@ -144,7 +144,7 @@ export default definePlugin({
                 enabled = true;
                 btn.classList.add('active');
                 btn.setAttribute('aria-pressed', 'true');
-                ctx.ui.toast(ctx.i18n.t('gamestream_trackpad_on', '触摸板模式已开启'), 1500);
+                ctx.ui.toast(ctx.i18n.t('gamestream_trackpad_on', 'Trackpad mode enabled'), 1500);
             },
             onDeactivate() {
                 if (!enabled) return;
@@ -152,7 +152,7 @@ export default definePlugin({
                 resetGestureState();
                 btn.classList.remove('active');
                 btn.setAttribute('aria-pressed', 'false');
-                ctx.ui.toast(ctx.i18n.t('gamestream_trackpad_off', '触摸板模式已关闭'), 1500);
+                ctx.ui.toast(ctx.i18n.t('gamestream_trackpad_off', 'Trackpad mode disabled'), 1500);
             },
         });
 
