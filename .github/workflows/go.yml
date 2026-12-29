@@ -94,12 +94,18 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
-            BUILD_VERSION="${{ inputs.version }}"
-            [[ "$BUILD_VERSION" =~ ^[0-9] ]] && BUILD_VERSION="v${BUILD_VERSION}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$INPUT_VERSION" ]; then
+            BUILD_VERSION="$INPUT_VERSION"
+            if [[ "$BUILD_VERSION" =~ ^[0-9] ]]; then
+              BUILD_VERSION="v${BUILD_VERSION}"
+            fi
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             BUILD_VERSION="${{ github.ref_name }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            # 在 main 分支留空 version 手动触发时，只取最近一个纯 Tag（去掉 -N-gxxxx）
+            BUILD_VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo dev)"
           else
             BUILD_VERSION="$(git describe --tags --always 2>/dev/null || echo dev)"
           fi
@@ -112,6 +118,7 @@ jobs:
             DIST_DIR="dist" \
             SUFFIX="-${{ matrix.goos }}-${{ matrix.goarch }}"
           ls -la dist/
+
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v7
