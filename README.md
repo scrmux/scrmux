@@ -96,10 +96,6 @@ services:
     container_name: scrmux
     network_mode: host
     restart: unless-stopped
-    user: "0:0"
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
     devices:
       - /dev/dri:/dev/dri
     volumes:
