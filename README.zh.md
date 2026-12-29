@@ -289,9 +289,11 @@ Android 和 GameStream 服务发现会通过 IPv4 和 IPv6 查询支持组播的
 
 - **[scrcpy](https://github.com/Genymobile/scrcpy)** — 用于 Android 屏幕采集与设备控制的预编译 `scrcpy-server` 二进制文件。
 - **[Pion WebRTC](https://github.com/pion/webrtc)** — 纯 Go 实现的 WebRTC API，驱动实时音视频与数据传输。
+- **[ArtCNN](https://github.com/Artoriuz/ArtCNN)** - Super resolution pre-trained model weights.
 - **[WebSR](https://github.com/sb2702/websr)** — 超分辨率着色器/推理实现及预训练模型权重。
 - **[Anime4K](https://github.com/bloc97/anime4k)** — 超分辨率预训练模型权重。
 - **[PaddleOCR (PP-OCR)](https://github.com/PaddlePaddle/PaddleOCR)** — 预训练文本检测与识别模型（由客户端在运行时从 Hugging Face 动态获取）。
+- **[NS-PC-Control](https://github.com/Dycool/NS-PC-Control)** - NS PRO 2 Gamepad protocol
 
 ## 📄 许可证
 
