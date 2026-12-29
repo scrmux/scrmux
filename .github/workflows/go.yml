@@ -70,6 +70,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+            fetch-depth: 0
 
       - name: Download Web Console Artifact
         uses: actions/download-artifact@v8
@@ -79,7 +81,6 @@ jobs:
 
       - name: Ensure embed target is ready
         run: |
-          rm -f public/console/.gitkeep
           ls -la public/console
 
       - name: Set up Go
@@ -94,8 +95,18 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
         run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
+            BUILD_VERSION="${{ inputs.version }}"
+            [[ "$BUILD_VERSION" =~ ^[0-9] ]] && BUILD_VERSION="v${BUILD_VERSION}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            BUILD_VERSION="${{ github.ref_name }}"
+          else
+            BUILD_VERSION="$(git describe --tags --always 2>/dev/null || echo dev)"
+          fi
+
           mkdir -p dist
           make build-main \
+            VERSION="$BUILD_VERSION" \
             GOOS="${{ matrix.goos }}" \
             GOARCH="${{ matrix.goarch }}" \
             DIST_DIR="dist" \
@@ -186,3 +197,5 @@ jobs:
           push: true
           tags: ${{ steps.meta-lite.outputs.tags }}
           labels: ${{ steps.meta-lite.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

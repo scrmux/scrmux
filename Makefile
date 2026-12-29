@@ -1,7 +1,7 @@
 .PHONY: all build-web build-main clean ci
 
 # --- 变量定义 ---
-PATH := /usr/local/go/bin:$(PATH)
+PATH := $(PATH):/usr/local/go/bin
 GOOS ?= $(shell go env GOOS)
 GOARCH ?= $(shell go env GOARCH)
 
