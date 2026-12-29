@@ -221,6 +221,8 @@ services:
       - ./data:/data
       # 供 /api/system/info 校验 raw_gadget.ko 的 SHA-256 与补丁符号
       - /lib/modules:/lib/modules:ro
+      # RK3588 硬件编码
+      - /usr/lib/aarch64-linux-gnu/librockchip_mpp.so.1:/usr/lib/aarch64-linux-gnu/librockchip_mpp.so.1:ro
       # 可选：若使用蓝牙 A2DP 音频（需要访问宿主机 BlueZ D-Bus 并检测配置），取消下面两行注释
       # - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
       # - /etc/bluetooth/main.conf:/etc/bluetooth/main.conf:ro
