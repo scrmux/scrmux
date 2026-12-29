@@ -374,8 +374,7 @@ export function createSrConfigModal(deps) {
 
     function renderEngineParams() {
         const selected = allModels.find((m) => m.id === draft.modelId);
-        const needsMirror = Boolean(selected?.isAuto || selected?.weight?.source === 'remote');
-        els.mirrorSection.hidden = !needsMirror;
+        els.mirrorSection.hidden = selected?.weight?.source !== 'remote';
         if (!els.paramsSlot) return;
         const renderer = selected?.engine ? paramRenderers[selected.engine] : null;
         if (typeof renderer !== 'function') {
