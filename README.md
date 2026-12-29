@@ -223,7 +223,7 @@ cd scrmux
 make
 ```
 
-### Option 3: Docker
+### Option 3: Docker (RK3588)
 
 ```yaml
 services:

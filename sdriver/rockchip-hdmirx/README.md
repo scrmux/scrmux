@@ -61,3 +61,9 @@ sudo systemctl daemon-reload
 sudo systemctl restart bluetooth
 
 ```
+
+### Enable YUV444
+```bash
+v4l2-ctl -d /dev/video0 --get-edid=pad=0,format=hex > ~/rk_uhd_orig.edid
+sudo v4l2-ctl -d /dev/video0 --set-edid=pad=0,type=hdmi-4k-600mhz
+```
