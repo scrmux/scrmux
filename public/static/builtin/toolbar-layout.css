@@ -440,24 +440,32 @@
 }
 
 .scrmux-tbe-grid-select {
-    height: 28px;
+    height: 24px;
     padding: 0 8px;
-    border-radius: 999px;
-    border: 1px solid rgba(191, 163, 167, 0.55);
-    background: rgba(255, 255, 255, 0.78);
-    color: inherit;
+    border-radius: 6px; /* 或保留 999px */
+    border: 1px solid rgba(129, 140, 248, 0.45);
+    background: rgba(15, 23, 42, 0.65);
+    color: #e2e8f0;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     outline: none;
     margin-right: 4px;
+    color-scheme: dark; /* 通知浏览器原生下拉框和滚动条使用深色渲染 */
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.scrmux-tbe-grid-select:hover {
+    background: rgba(30, 41, 59, 0.85);
+    border-color: rgba(129, 140, 248, 0.75);
 }
 
 .scrmux-tbe-grid-select:focus {
-    border-color: #e87aa4;
+    border-color: #60a5fa;
 }
 
-.scrmux-tbe-row.is-highlight {
-    box-shadow: 0 0 0 2px #ff7eb3;
-    transition: box-shadow 0.25s ease;
+/* 显式指定 option 的底色和字色，防止部分浏览器忽略 color-scheme 回退成白底 */
+.scrmux-tbe-grid-select option {
+    background-color: #1e2430;
+    color: #f1f5f9;
 }
