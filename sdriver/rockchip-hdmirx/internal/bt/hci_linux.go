@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"syscall"
@@ -19,6 +18,7 @@ const (
 	hciChannelRaw = 0
 	solHCI        = 0
 	optHCIFilter  = 2
+	hciGetDevInfo = 0x800448d3 // _IOR('H', 211, int)
 
 	hciCommandPkt  = 0x01
 	hciEventPkt    = 0x04
@@ -48,15 +48,69 @@ type hciFilter struct {
 	_         uint16
 }
 
-func ReadLocalAddr(hciDev string) ([6]byte, error) {
-	if hciDev == "" {
-		hciDev = "hci0"
+// 对应 Linux 内核 include/net/bluetooth/hci_sock.h 的 struct hci_dev_info（92 字节）
+type hciDevInfo struct {
+	DevID      uint16
+	Name       [8]byte
+	BDAddr     [6]byte // 内核 bdaddr_t 为小端序（LSB 在前）
+	Flags      uint32
+	Type       uint8
+	Features   [8]byte
+	_          [3]byte
+	PktType    uint32
+	LinkPolicy uint32
+	LinkMode   uint32
+	ACLMTU     uint16
+	ACLPkts    uint16
+	SCOMTU     uint16
+	SCOPkts    uint16
+	Stat       [10]uint32
+}
+
+func parseHCIDevID(hciDev string) (uint16, error) {
+	s := strings.TrimSpace(hciDev)
+	if s == "" {
+		return 0, nil
 	}
-	raw, err := os.ReadFile("/sys/class/bluetooth/" + hciDev + "/address")
+	s = strings.TrimPrefix(strings.ToLower(s), "hci")
+	id, err := strconv.ParseUint(s, 10, 16)
 	if err != nil {
-		return [6]byte{}, err
+		return 0, fmt.Errorf("invalid HCI device %q: %w", hciDev, err)
 	}
-	return ParseMAC(strings.TrimSpace(string(raw)))
+	return uint16(id), nil
+}
+
+func ReadLocalAddr(hciDev string) ([6]byte, error) {
+	var mac [6]byte
+	devID, err := parseHCIDevID(hciDev)
+	if err != nil {
+		return mac, err
+	}
+
+	fd, err := syscall.Socket(afBluetooth, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC, btProtoHCI)
+	if err != nil {
+		return mac, fmt.Errorf("socket(AF_BLUETOOTH): %w", err)
+	}
+	defer syscall.Close(fd)
+
+	di := hciDevInfo{DevID: devID}
+	if _, _, errno := syscall.Syscall(
+		syscall.SYS_IOCTL,
+		uintptr(fd),
+		uintptr(hciGetDevInfo),
+		uintptr(unsafe.Pointer(&di)),
+	); errno != 0 {
+		return mac, fmt.Errorf("HCIGETDEVINFO(hci%d): %w", devID, errno)
+	}
+
+	// 翻转小端序 bdaddr_t 为与 ParseMAC/FormatMAC 一致的标准大端序
+	for i := 0; i < 6; i++ {
+		mac[i] = di.BDAddr[5-i]
+	}
+	if mac == ([6]byte{}) {
+		return mac, fmt.Errorf("hci%d MAC is all zeros (adapter may be down)", devID)
+	}
+	return mac, nil
 }
 
 func ParseMAC(s string) ([6]byte, error) {
