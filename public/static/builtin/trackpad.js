@@ -373,6 +373,9 @@ export default definePlugin({
         });
 
         // 默认开启触摸板模式
-        pointerMode.activate();
+        const caps = ctx.net.getCapabilities();
+        if (!caps.isAndroid()) {
+            pointerMode.activate();
+        }
     },
 });
