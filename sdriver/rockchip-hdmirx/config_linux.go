@@ -81,7 +81,7 @@ func ConfigDescription() []sdriver.ConfigParamDescription {
 		},
 		{
 			Name:        "intra_refresh",
-			Type:        "bool",
+			Type:        "boolean",
 			Required:    false,
 			Default:     false,
 			Badge:       true,
