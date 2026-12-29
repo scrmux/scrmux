@@ -276,8 +276,9 @@ int main(int argc, char **argv) {
         close(v4l2_fd);
         return 1;
     }
-
-    int is_full_range = (fmt.fmt.pix_mp.quantization == V4L2_QUANTIZATION_FULL_RANGE);
+    int is_rgb = (pixfmt == V4L2_PIX_FMT_BGR24 || pixfmt == V4L2_PIX_FMT_RGB24);
+    int is_full_range = (fmt.fmt.pix_mp.quantization == V4L2_QUANTIZATION_FULL_RANGE) ||
+                    (is_rgb && fmt.fmt.pix_mp.quantization == V4L2_QUANTIZATION_DEFAULT);
 
     fprintf(stderr, "[rk-hdmirx-enc] v4l2 %s: %ux%u fmt=%c%c%c%c stride=%ux%u size=%u range=%s -> %s bps=%d\n",
             device, width, height,
