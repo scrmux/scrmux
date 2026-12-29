@@ -9,6 +9,7 @@ import {
 import { GetPeerConnection } from '../../../connection-webrtc.js';
 import { PACKET_TYPE } from '../../index.js';
 import { PERMISSIONS } from '../../permissions.js';
+import { Capability } from '../../capability.js';
 
 const textEncoder = new TextEncoder();
 const PEN_ROT_UNKNOWN = 0xffff;
@@ -26,7 +27,7 @@ export const defaultNetAdapter = Object.freeze({
     sendPacket: (buf, ordered = true) => SendPacket(buf, ordered),
     getProtocol: () => GetCurrentProtocol(),
     getSessionId: () => GetSessionID(),
-    getCapabilities: () => RemoteCapabilities(),
+    getCapabilities: () => {return new Capability(RemoteCapabilities())},
     getControlWebSocket: () => GetControlWebSocket(),
     getPeerConnection: () => GetPeerConnection(),
 });
