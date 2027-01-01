@@ -1,7 +1,7 @@
 <h1 align="center">
   <img src="public/static/favicon/logo.svg" alt="scrmux logo" width="120" />
   <br />
-  Scrmux
+  Screen Multiplexer
 </h1>
 <p align="center">
   <a href="https://github.com/huonwe/scrmux/releases"><img src="https://img.shields.io/github/v/release/huonwe/scrmux?color=blue" alt="GitHub Release"></a>
@@ -16,6 +16,7 @@
 </p>
 
 > Scrmux: **Scr**een **Mu**ltiple**x**er
+> 
 > **The unified, zero-client streaming hub for all your screens—built for both humans and AI agents.**
 
 Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Engineered for low latency and accessibility in a single binary, it delivers native-like control in your browser and native MCP (Model Context Protocol) endpoints for autonomous agents—complete with client-side AI super resolution, LLM translation, and passkey security.
