@@ -39,7 +39,7 @@ Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf
 ## ⚡ Why scrmux?
 
 * 🤖 **MCP Ready**: Ready for the agentic era — turn every connected phone or desktop into a real-time playground for LLMs with native vision capture and input control (external ffmpeg package needed).
-* 🏹 **Share Screen with Limited Permissions**: Share your screen with friends in a single click. Customize control permissions and set time-limited access—once your streaming session ends, the share link automatically expires.
+* 🏹 **Share Screen with Limited Permissions**: Set control permissions and a link validity period. Expiry prevents new connections but does not disconnect existing guests; ending the stream ends their sessions and invalidates the link.
 * 🔍 **Client-Side WebSR Super Resolution**: Upscale bad streams directly in your browser using WebGPU/WebGL shaders — get crisp text and sharp game graphics over bandwidth-limited networks or old games without extra server GPU load.
 * 🌐 **Instant LLM OCR Translation**: Playing untranslated games or watching foreign streams? Select any region on screen to extract and translate text on the fly via your preferred LLM endpoint.
 * 📁 **Android Bidirectional File Transfer**: Drag and drop files directly onto the remote screen to save them to `/sdcard/Download` (`.apk` files will install automatically). You can also use the sidebar File Explorer to browse and download files from your Android device.

@@ -96,7 +96,7 @@ function renderConfig(config, schema, editableValues = {}) {
     const expiry = new Date(config.expires_at * 1000);
     const dateLocale = { en: 'en', zh: 'zh-CN', ja: 'ja-JP' }[i18n.lang] || 'en';
     addInfo('share_expires_at', Number.isFinite(expiry.getTime())
-        ? new Intl.DateTimeFormat(dateLocale).format(expiry)
+        ? new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(expiry)
         : '—', { mono: true });
     addInfo('video_codec', config.video_codec, { mono: true });
     addInfo('audio_codec', config.audio_codec, { mono: true });

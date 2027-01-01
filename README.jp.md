@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/45ff577d-5c82-494b-8246-3e0fb76da47c
 **Scrmux はすべてを1つの軽量な Web インターフェースに統合します：**
 
 * 🤖 **MCP Ready**: Ready for the agentic era — turn every connected phone or desktop into a real-time playground for LLMs with native vision capture and input control (external ffmpeg package needed).
-* 🏹 **権限を制限した画面共有**：ワンクリックで友人に画面を共有し、操作権限と有効期間を設定できます。配信終了時に共有リンクは自動的に失効します。
+* 🏹 **権限を制限した画面共有**：操作権限とリンクの有効期間を設定できます。期限後は新規接続できませんが、接続中のゲストは切断されません。配信終了時にはゲストのセッションが終了し、リンクも失効します。
 * 🔍 **クライアント側 WebSR 超解像**：ブラウザの WebGPU/WebGL シェーダーを使用して映像をアップスケール。サーバー側の GPU 負荷を増やさず、帯域幅が制限された環境や古いゲームでも鮮明な文字と映像を実現します。
 * 🌐 **即時 LLM OCR 翻訳**：未翻訳の海外ゲームをプレイ中、または外国語の配信を視聴中ですか？画面上の任意の領域をドラッグして選択するだけで、お好みの LLM エンドポイントを介してテキストをリアルタイムに抽出・翻訳できます。
 * 📁 **Android 双方向ファイル転送**：ファイルを遠隔画面にドラッグ＆ドロップすると `/sdcard/Download` に保存されます（`.apk` は自動的にインストール）。サイドバーのファイルマネージャーから Android 端末のファイルを閲覧・ダウンロードすることもできます。
