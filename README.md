@@ -15,47 +15,13 @@
   <img src="https://img.shields.io/badge/AI-WebSR%20%2B%20ONNX%20OCR%20%2B%20LLM-ff69b4" alt="AI Enhanced">
 </p>
 
-## Scrmux v2.7.0
-
-> **⚠️ Breaking Change (Docker): Default data directory changed from `./data` to `/data`**
-> 
-> **⚠️ 破坏性变更（Docker）：容器内默认 data 目录由 `./data` 改为 `/data`**
->
-> When upgrading your container, make sure to update the container-side mount path in your `docker-compose.yml` from `./data` to `/data` so your existing `config.yml`, `scrmux.db`, and state are preserved:
-> 
-> 升级 / 重建容器时，请记得将 `docker-compose.yml` 中容器内的挂载路径从 `./data` 改为 `/data`，以免丢失现有 `config.yml` 与 `scrmux.db` 等数据：
->
-> Before: 修改前：
-> ```yaml
-> volumes:
->   - /dev/bus/usb:/dev/bus/usb
->   - ./data:./data
-> ```
->
-> After: 修改后：
-> ```yaml
-> volumes:
->   - /dev/bus/usb:/dev/bus/usb
->   - ./data:/data
-> ```
-
+> Scrmux: **Scr**een **Mu**ltiple**x**er
 > **The unified, zero-client streaming hub for all your screens—built for both humans and AI agents.**
 
 Scrmux brings your physical Android devices, Redroid cloud phones, Sunshine/Wolf gaming rigs, headless Linux desktops, and RK3588 HDMI capture feeds together into a single, modern web dashboard. Engineered for low latency and accessibility in a single binary, it delivers native-like control in your browser and native MCP (Model Context Protocol) endpoints for autonomous agents—complete with client-side AI super resolution, LLM translation, and passkey security.
 
 > [!NOTE]
 > For the best performance and compatibility, Chrome or **Chromium-based** browser is highly recommended.
-
-> [!NOTE]
-> ## MCP Tips (Please read this before using MCP functions)
-> ### MCP function needs to use `ffmpeg`. 
-> - `winget install Gyan.FFmpeg` on Windows
-> - `sudo apt install ffmpeg` on Linux
-> ### URL is at `/mcp`, streamable HTTP. Add `Authorization=Bearer <mcp_secret>` to your request header. Check `mcp_secret` in `./data/config.yml`. If you didn't find this item, add it manually.
-> ### Take care of your private data if you use an online LLM API provider.
-> ### Don't set video bitrate or resolution so high or use a non-h264 codec if you connect to the device before MCP agents.
-> - **It's recommended that you let MCP agents start a device master session first; then you join the streaming**. Remember to ask agents to close sessions after they finish their work.
-> - The first session of a device is called `master session`. When the master session is closed, all other sessions will also be closed. The remote streaming config depends on the master session's config.
 
 [简体中文](./README.zh.md)
 
